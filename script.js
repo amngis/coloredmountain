@@ -22,8 +22,15 @@ function expand(mountain,n){
   const result=mountainPrefix(mountain,last);
   if (!n || top<0) return result;
   const row=mountain[top];
-  const parent=row[row.at(-1).parentIndex];
-  if (lowestMarked>=0) return expandColored(result,mountain,n,top,lowestMarked);
+  const peak=row.at(-1), parent=row[peak.parentIndex];
+  // A black cut replaces the peak and leaves the lower edges intact.
+  // Keep at least one black edge immediately above the highest marked edge:
+  // either a lower cover survives, or the parent supplies a new black edge.
+  const keepsCover=peak.grade===0 && (
+    (top>0 && mountain[top-1].at(-1).grade===0) ||
+    (parent.parentIndex>=0 && parent.grade===0)
+  );
+  if (lowestMarked>=0 && !keepsCover) return expandColored(result,mountain,n,top,lowestMarked);
   return expandBlack(result,mountain,n,parent.position+top,top);
 }
 function expandBlack(result,mountain,n,badRootSeam,badRootHeight){
@@ -58,13 +65,16 @@ function expandColored(result,mountain,n,h,lowestMarked){
       columns[col][k-1].support,columns[parentCol][k-1].support);
     columns[col].push({parent:parentCol,grade:node.grade,support});
   }));
+  // First unsupported edge from the top wins. Otherwise select the
+  // weakest positive grade, breaking ties toward the base (scheme A).
   let selected=lowestMarked;
-  for (let k=h;k>lowestMarked;k--){
+  for (let k=h;k>=lowestMarked;k--){
     const edge=columns[last][k];
     if (edge.support<edge.grade){
       selected=k;
       break;
     }
+    if (edge.grade && edge.grade<=columns[last][selected].grade) selected=k;
   }
   const grade=columns[last][selected].grade;
   // Follow the top tree until the first strictly lower label.
