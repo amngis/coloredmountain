@@ -21,12 +21,17 @@ function expand(mountain,n){
     while (mountain[actualCutHeight][mountain[actualCutHeight].length-1].position+actualCutHeight!==last) actualCutHeight--;
     const badRootHeight=actualCutHeight-1;
     const row=mountain[badRootHeight], peak=row[row.length-1];
-    const root=row[peak.parentIndex];
+    // A red peak can reach beyond its parent only through further red edges.
+    let root=row[peak.parentIndex];
+    const copyCutAtJoin=peak.red && root.red;
+    if (copyCutAtJoin){
+      while (root.red && root.parentIndex>=0) root=row[root.parentIndex];
+    }
     const badRootSeam=root.position+badRootHeight;
-    const copyCutAtJoin=false, cutHeight=badRootHeight;
+    const cutHeight=copyCutAtJoin?actualCutHeight:badRootHeight;
     for (var i=0;i<=actualCutHeight;i++) result[i].pop(); //cut child
     while (result.length && !result[result.length-1].length) result.pop();
-    if (peak.red) return expandRed(result,mountain,n,badRootSeam,badRootHeight);
+    if (peak.red && !copyCutAtJoin) return expandRed(result,mountain,n,badRootSeam,badRootHeight);
     var afterCutHeight=result.length;
     var afterCutLength=result[0].length;
     var badRootSeamHeight=afterCutHeight-1;
