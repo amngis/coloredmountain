@@ -1,5 +1,4 @@
 var lineBreakRegex=/\r?\n/g;
-var itemSeparatorRegex=/[\t ,]/g;
 window.onload=function (){
   console.clear();
   dg('input').onkeydown=handlekey;
@@ -11,208 +10,24 @@ window.onload=function (){
 function dg(s){
   return document.getElementById(s);
 }
-var calculatedMountains=null;
-function parseSequenceElement(s,i){
-  if (s.indexOf("v")==-1||!isFinite(Number(s.substring(s.indexOf("v")+1)))){
-    var numval=Number(s);
-    return {
-      value:numval,
-      position:i,
-      parentIndex:-1
-    };
-  }else{
-    return {
-      value:Number(s.substring(0,s.indexOf("v"))),
-      position:i,
-      parentIndex:Math.max(Math.min(i-1,Number(s.substring(s.indexOf("v")+1))),-1),
-      forcedParent:true
-    };
-  }
-}
-function calcMountain(s){
-  //if (!/^(\d+,)*\d+$/.test(s)) throw Error("BAD");
-  var lastLayer;
-  if (typeof s=="string"){
-    lastLayer=s.split(itemSeparatorRegex).map(parseSequenceElement);
-  }
-  else lastLayer=s;
-  var calculatedMountain=[lastLayer]; //rows
-  while (true){
-    //assign parents
-    var hasNextLayer=false;
-    for (var i=0;i<lastLayer.length;i++){
-      if (lastLayer[i].forcedParent){
-        if (lastLayer[i].parentIndex!=-1) hasNextLayer=true;
-        continue;
-      }
-      var p;
-      if (calculatedMountain.length==1){
-        p=lastLayer[i].position+1;
-      }else{
-        p=0;
-        while (calculatedMountain[calculatedMountain.length-2][p].position<lastLayer[i].position+1) p++;
-      }
-      while (true){
-        if (p<0) break;
-        var j;
-        if (calculatedMountain.length==1){
-          p--;
-          j=p-1;
-        }else{ //ignoring
-          p=calculatedMountain[calculatedMountain.length-2][p].parentIndex;
-          if (p<0) break;
-          j=0;
-          while (lastLayer[j].position<calculatedMountain[calculatedMountain.length-2][p].position-1) j++;
-        }
-        if (j<0||j<lastLayer.length-1&&lastLayer[j].position+1!=lastLayer[j+1].position) break;
-        if (lastLayer[j].value<lastLayer[i].value){
-          lastLayer[i].parentIndex=j;
-          hasNextLayer=true;
-          break;
-        }
-      }
-    }
-    if (!hasNextLayer) break;
-    var currentLayer=[];
-    calculatedMountain.push(currentLayer);
-    for (var i=0;i<lastLayer.length;i++){
-      if (lastLayer[i].parentIndex!=-1){
-        currentLayer.push({value:lastLayer[i].value-lastLayer[lastLayer[i].parentIndex].value,position:lastLayer[i].position-1,parentIndex:-1});
-      }
-    }
-    lastLayer=currentLayer;
-  }
-  return calculatedMountain;
-}
-function calcDiagonal(mountain){
-  var diagonal=[];
-  var diagonalTree=[];
-  for (var i=0;i<mountain[0].length;i++){ //only one diagonal exists for each left-side-up diagonal line
-    for (var j=mountain.length-1;j>=0;j--){ //prioritize the top
-      var k=0;
-      while (mountain[j][k]&&mountain[j][k].position+j<i) k++;
-      if (!mountain[j][k]||mountain[j][k].position+j!=i) continue;
-      var height=j;
-      var lastIndex=k;
-      while (true){
-        if (height==0){
-          lastIndex=mountain[height][lastIndex].parentIndex;
-        }else{
-          var l=0; //find right-down
-          while (mountain[height-1][l].position!=mountain[height][lastIndex].position+1) l++;
-          l=mountain[height-1][l].parentIndex; //go to its parent=left-down
-          var m=0; //find up-left of that=left
-          while (mountain[height][m].position<mountain[height-1][l].position-1) m++;
-          if (mountain[height][m].position==mountain[height-1][l].position-1){ //left exists
-            lastIndex=m;
-          }else{
-            height--;
-            lastIndex=l;
-          }
-        }
-        if (!mountain[height][lastIndex]||mountain[height][lastIndex].parentIndex==-1){
-          diagonal.push(mountain[j][k].value);
-          diagonalTree.push((mountain[height][lastIndex]?mountain[height][lastIndex].position:-1)+height);
-          break;
-        }
-      }
-      break;
-    }
-  }
-  var pw=[];
-  for (var i=0;i<diagonal.length;i++){
-    var p=-1;
-    for (var j=i-1;j>=0;j--){
-      if (diagonal[j]<diagonal[i]){
-        p=j;
-        break;
-      }
-    }
-    pw.push(p);
-  }
-  var r=[];
-  for (var i=0;i<diagonal.length;i++){
-    var p=i;
-    while (true){
-      p=diagonalTree[p];
-      if (p<0||diagonal[p]<diagonal[i]) break;
-    }
-    if (p==pw[i]) r.push(diagonal[i]);
-    else r.push(diagonal[i]+"v"+p);
-  }
-  //console.log(diagonalTree);
-  return r.join(",");
-}
-function cloneMountain(mountain){
-  var newMountain=[];
-  for (var i=0;i<mountain.length;i++){
-    var layer=[];
-    for (var j=0;j<mountain[i].length;j++){
-      layer.push({
-        value:mountain[i][j].value,
-        position:mountain[i][j].position,
-        parentIndex:mountain[i][j].parentIndex,
-        forcedParent:mountain[i][j].forcedParent
-      });
-    }
-    newMountain.push(layer);
-  }
-  return newMountain;
-}
-function getBadRoot(s){
-  var mountain;
-  if (typeof s=="string") mountain=calcMountain(s);
-  else mountain=cloneMountain(s);
-  var diagonal=calcMountain(calcDiagonal(mountain));
-  if (diagonal[0][diagonal[0].length-1].value!=1){
-    return getBadRoot(diagonal);
-  }else{
-    for (var i=mountain.length-1;i>=0;i--){
-      if (mountain[i][mountain[i].length-1].position+i==mountain[0].length-1) return mountain[i-1][mountain[i-1][mountain[i-1].length-1].parentIndex].position+i-1;
-    }
-  }
-}
-function expand(s,n,stringify){
-  var mountain;
-  if (typeof s=="string") mountain=calcMountain(s);
-  else mountain=cloneMountain(s);
-  var result=cloneMountain(mountain);
-  if (mountain[0][mountain[0].length-1].parentIndex==-1){
+function expand(mountain,n){
+  const result=mountain.map(row=>row.slice());
+  const last=mountain[0].length-1;
+  if (mountain[0][last].parentIndex===-1){
     result[0].pop();
   }else{
-    var result=cloneMountain(mountain);
-    var cutHeight=mountain.length-1;
-    while (mountain[cutHeight][mountain[cutHeight].length-1].position+cutHeight!=mountain[0].length-1) cutHeight--;
-    var actualCutHeight=cutHeight;
-    var badRootSeam=getBadRoot(mountain);
-    var badRootHeight;
-    var diagonal=calcMountain(calcDiagonal(mountain));
-    var newDiagonal;
-    var yamakazi=diagonal[0][diagonal[0].length-1].value==1; //Yamakazi-Funka dualilty
-    if (yamakazi){
-      newDiagonal=cloneMountain(diagonal);
-      newDiagonal[0].pop();
-      for (var i=0;i<n;i++){
-        for (var j=badRootSeam;j<mountain[0].length-1;j++){
-          newDiagonal[0].push(newDiagonal[0][j]); //who cares about mountains in diagonal?
-        }
-      }
-      cutHeight--;
-      badRootHeight=cutHeight;
-    }else{
-      newDiagonal=expand(diagonal,n,false);
-      badRootHeight=mountain.length-1;
-      while (true){
-        var i=0;
-        while (mountain[badRootHeight][i]&&mountain[badRootHeight][i].position+badRootHeight<badRootSeam) i++;
-        if (mountain[badRootHeight][i]&&mountain[badRootHeight][i].position+badRootHeight==badRootSeam) break;
-        badRootHeight--;
-      }
-    }
+    // The highest edge of the last column determines the cut and seam.
+    let actualCutHeight=mountain.length-1;
+    while (mountain[actualCutHeight][mountain[actualCutHeight].length-1].position+actualCutHeight!==last) actualCutHeight--;
+    const badRootHeight=actualCutHeight-1;
+    const row=mountain[badRootHeight], peak=row[row.length-1];
+    const root=row[peak.parentIndex];
+    const badRootSeam=root.position+badRootHeight;
+    const copyCutAtJoin=false, cutHeight=badRootHeight;
     for (var i=0;i<=actualCutHeight;i++) result[i].pop(); //cut child
-    if (!result[result.length-1].length) result.pop();
+    while (result.length && !result[result.length-1].length) result.pop();
+    if (peak.red) return expandRed(result,mountain,n,badRootSeam,badRootHeight);
     var afterCutHeight=result.length;
-    var afterCutMountain=cloneMountain(result);
     var afterCutLength=result[0].length;
     var badRootSeamHeight=afterCutHeight-1;
     while (true){
@@ -272,15 +87,14 @@ function expand(s,n,stringify){
               while (result[k][parentIndex]&&result[k][parentIndex].position<parentPosition) parentIndex++;
               if (!result[k][parentIndex]||result[k][parentIndex].position!=parentPosition) parentIndex=-1;
               result[k].push({
-                value:parentIndex==-1?newDiagonal[0][j+(afterCutLength-badRootSeam)*i].value:NaN,
                 position:j+(afterCutLength-badRootSeam)*i-k,
                 parentIndex:parentIndex,
-                forcedParent:mountain[sy][sx].forcedParent
+                red:mountain[sy][sx].red,
               });
             }else if (k<=badRootHeight+(cutHeight-badRootHeight)*(i-isReplacingCut)){ //Br replace
               var sy=badRootHeight;
               var sx;
-              if (!yamakazi&&isReplacingCut){
+              if (copyCutAtJoin&&isReplacingCut){
                 sx=mountain[sy].length-1;
               }else{
                 sx=0;
@@ -293,15 +107,15 @@ function expand(s,n,stringify){
               while (result[k][parentIndex]&&result[k][parentIndex].position<parentPosition) parentIndex++;
               if (!result[k][parentIndex]||result[k][parentIndex].position!=parentPosition) parentIndex=-1;
               result[k].push({
-                value:parentIndex==-1?newDiagonal[0][j+(afterCutLength-badRootSeam)*i].value:NaN,
                 position:j+(afterCutLength-badRootSeam)*i-k,
                 parentIndex:parentIndex,
-                forcedParent:mountain[sy][sx].forcedParent
+                // Only the cut column's red peak loses its color.
+                red:mountain[sy][sx].red && !(copyCutAtJoin && isReplacingCut),
               });
             }else if (isReplacingCut&&k<=badRootHeight+(cutHeight-badRootHeight)*i){ //Br extend
               var sy=k-(cutHeight-badRootHeight)*(i-1);
               var sx;
-              if (!yamakazi&&isReplacingCut){
+              if (copyCutAtJoin&&isReplacingCut){
                 sx=mountain[sy].length-1;
               }else{
                 sx=0;
@@ -314,16 +128,15 @@ function expand(s,n,stringify){
               while (result[k][parentIndex]&&result[k][parentIndex].position<parentPosition) parentIndex++;
               if (!result[k][parentIndex]||result[k][parentIndex].position!=parentPosition) parentIndex=-1;
               result[k].push({
-                value:parentIndex==-1?newDiagonal[0][j+(afterCutLength-badRootSeam)*i].value:NaN,
                 position:j+(afterCutLength-badRootSeam)*i-k,
                 parentIndex:parentIndex,
-                forcedParent:mountain[sy][sx].forcedParent
+                red:mountain[sy][sx].red,
               });
             }else{ //Be
               //if (isReplacingCut) console.warn("Climbing doesn't all the way. Makes sense.");
               var sy=k-(cutHeight-badRootHeight)*i;
               var sx;
-              if (!yamakazi&&isReplacingCut){
+              if (copyCutAtJoin&&isReplacingCut){
                 sx=mountain[sy].length-1;
               }else{
                 sx=0;
@@ -336,10 +149,9 @@ function expand(s,n,stringify){
               while (result[k][parentIndex]&&result[k][parentIndex].position<parentPosition) parentIndex++;
               if (!result[k][parentIndex]||result[k][parentIndex].position!=parentPosition) parentIndex=-1;
               result[k].push({
-                value:parentIndex==-1?newDiagonal[0][j+(afterCutLength-badRootSeam)*i].value:NaN,
                 position:j+(afterCutLength-badRootSeam)*i-k,
                 parentIndex:parentIndex,
-                forcedParent:mountain[sy][sx].forcedParent
+                red:mountain[sy][sx].red,
               });
             }
           }
@@ -364,10 +176,9 @@ function expand(s,n,stringify){
               while (result[k][parentIndex]&&result[k][parentIndex].position<parentPosition) parentIndex++;
               if (!result[k][parentIndex]||result[k][parentIndex].position!=parentPosition) parentIndex=-1;
               result[k].push({
-                value:parentIndex==-1?newDiagonal[0][j+(afterCutLength-badRootSeam)*i].value:NaN,
                 position:j+(afterCutLength-badRootSeam)*i-k,
                 parentIndex:parentIndex,
-                forcedParent:mountain[sy][sx].forcedParent
+                red:mountain[sy][sx].red,
               });
             }
           }
@@ -375,50 +186,198 @@ function expand(s,n,stringify){
       }
     }
   }
-  //Build number from ltr, ttb
-  for (var i=result.length-1;i>=0;i--){
-    if (!result[i].length){
-      result.pop();
-      continue;
-    }
-    for (var j=0;j<result[i].length;j++){
-      if (!isNaN(result[i][j].value)) continue;
-      var k=0; //find left-up
-      while (result[i+1][k].position<result[i][j].position-1) k++;
-      if (result[i+1][k].position!=result[i][j].position-1) throw Error("Mountain not complete");
-      result[i][j].value=result[i][result[i][j].parentIndex].value+result[i+1][k].value;
-    }
-  }
-  var rr;
-  if (stringify){
-    rr=[];
-    for (var i=0;result[0]&&i<result[0].length;i++){
-      rr.push(result[0][i].value+(result[0].forcedParent?"v"+result[0].parentIndex:""));
-    }
-    rr=rr.join(",");
-  }else{
-    rr=result;
-  }
-  return rr;
-}
-//Limited to n<=10
-function expandmultilimited(s,nstring){
-  var result=s;
-  for (var i of nstring.split(",")) result=expand(result,Math.min(i,10),true);
+  while (result.length && !result[result.length-1].length) result.pop();
   return result;
 }
-function expandmulti(s,nstring){
-  var result=s;
-  for (var i of nstring.split(",")) result=expand(result,i,true);
+// At a red join the cut supplies the lower edges, the direct parent
+// supplies the upper ones. Each further join inserts one more black edge.
+function expandRed(result,mountain,n,seam,h){
+  const last=mountain[0].length-1, width=last-seam;
+  const columns=mountain[0].map(()=>[]);
+  mountain.forEach((row,k)=>row.forEach(node=>{
+    const parent=row[node.parentIndex];
+    columns[node.position+k].push({parent:parent?parent.position+k:-1,red:node.red});
+  }));
+  const indices=result.map((row,k)=>new Map(row.map((node,i)=>[node.position+k,i])));
+  for (let i=1;i<=n;i++){
+    for (let j=seam;j<last;j++){
+      const col=j+i*width;
+      function append(k,parent,red){
+        if (!result[k]) { result.push([]); indices.push(new Map()); }
+        const parentIndex=parent<0?-1:indices[k].get(parent);
+        if (parentIndex===undefined) throw Error('Missing red expansion parent');
+        indices[k].set(col,result[k].length);
+        result[k].push({position:col-k,parentIndex,red});
+      }
+      if (j===seam){
+        for (let k=0;k<h;k++){
+          const {parent,red}=columns[last][k];
+          append(k,parent>=seam?parent+(i-1)*width:parent,red);
+        }
+        for (let k=h;k<h+i;k++) append(k,col-width,false);
+        if (columns[j].length===h+1) append(h+i,-1,false);
+        else for (let k=h+1;k<columns[j].length;k++){
+          const {parent,red}=columns[j][k];
+          if (parent>=0 && !indices[k+i-1]?.has(parent)){
+            append(k+i-1,-1,false);
+            break;
+          }
+          append(k+i-1,parent,red);
+        }
+      }else{
+        columns[j].forEach(({parent,red},k)=>append(k,parent>=seam?parent+i*width:parent,red));
+      }
+    }
+  }
   return result;
 }
 var input="";
 var inputn="3";
+// Truncation is reachable by repeated [0]. Keep the actual nodes so that
+// red edges and parent indices survive.
+function mountainPrefix(rows,width){
+  return rows.map((row,h)=>row.filter(node=>node.position+h<width))
+             .filter(row=>row.length);
+}
+function countingSequence(rows){
+  if (!rows.length) return '';
+  const ranks=[];
+  let budget=10000;
+  for (let width=1;width<=rows[0].length;width++){
+    // For a standard input, each prefix and all its descendants are standard.
+    // Every positive expansion has the same first replacement column.
+    // Later columns can be deleted, but cannot change that column until
+    // it becomes the last one. Thus [1] followed by truncation suffices.
+    let current=mountainPrefix(rows,width);
+    const seen=new Set();
+    try {
+      while (current[0]?.length===width){
+        const key=formatColumns(current);
+        if (seen.has(key) || --budget<0) throw Error();
+        seen.add(key);
+        if (current[0][width-1].parentIndex<0) break;
+        current=mountainPrefix(expand(current,1),width);
+      }
+      ranks.push(seen.size);
+    } catch (error){
+      // Do not report a partial traversal as an exact count.
+      ranks.push('?');
+    }
+  }
+  return ranks.join(',');
+}
+function drawMountain(container,label,rows){
+  const figure=document.createElement('figure');
+  const caption=document.createElement('figcaption');
+  caption.textContent=label;
+  figure.appendChild(caption);
+  container.appendChild(figure);
+  if (!rows.length || !rows[0].length){
+    caption.textContent+=' · 空序列';
+    return;
+  }
+  const counts=document.createElement('div');
+  counts.textContent='计数序列：'+countingSequence(rows);
+  figure.appendChild(counts);
+  const dx=52, dy=56;
+  const width=dx*rows[0].length, height=dy*rows.length;
+  // Align nodes by column.
+  const x=(node,h)=>dx*(node.position+h+0.5);
+  const y=h=>height-dy*(h+0.5);
+  let edges='', redEdges='';
+  rows.forEach((row,h)=>{
+    for (const node of row){
+      const cx=x(node,h), cy=y(h), parent=row[node.parentIndex];
+      if (parent){
+        const edge=`M${x(parent,h)} ${cy}L${cx} ${cy-dy}L${cx} ${cy}`;
+        if (node.red) redEdges+=edge; else edges+=edge;
+      }
+    }
+  });
+  figure.insertAdjacentHTML('beforeend',`<svg width="${width}" height="${height}" role="img" aria-label="${label}">
+    <path d="${edges}" stroke="#75a9a5" stroke-width="1.6" fill="none"/>
+    <path d="${redEdges}" stroke="#d32f36" stroke-width="2" fill="none"/></svg>`);
+}
+// Each column lists parent-chain depths from the base to the peak.
+function formatColumns(rows){
+  if (!rows.length) return '';
+  const columns=rows[0].map(()=>[]);
+  rows.forEach((row,h)=>{
+    const depths=[];
+    for (const node of row){
+      const depth=node.parentIndex<0?0:depths[node.parentIndex]+1;
+      depths.push(depth);
+      // Omit the terminal zero except for a single-node column.
+      if (h===0 || depth>0) columns[node.position+h].push(node.red?depth+'*':depth);
+    }
+  });
+  return columns.map(col=>'('+col.join(',')+')').join('');
+}
+function parseColumns(line){
+  if (!/^\s*(?:\(\s*\d+\*?(?:\s*,\s*\d+\*?)*\s*\)\s*)+$/.test(line)) throw Error();
+  const marks=line.match(/\([^)]+\)/g).map(group=>group.slice(1,-1).split(',').map(token=>{
+    const red=/^\s*[1-9]\d*\*\s*$/.test(token);
+    if (token.includes('*') && !red) throw Error();
+    return red;
+  }));
+  line=line.replace(/\*/g,'');
+  const columns=line.match(/\([^)]+\)/g).map(group=>group.slice(1,-1).split(',').map(Number));
+  const rows=[], parents=[], indices=[];
+  columns.forEach((col,i)=>{
+    const height=col[0]===0?0:col.length;
+    if (!height && col.length!==1) throw Error();
+    parents.push([]);
+    indices.push([]);
+    let p=i-1;
+    // Include the implicit terminal root. Parent columns and row indices
+    // differ on sparse upper rows.
+    for (let h=0;h<=height;h++){
+      if (!rows[h]) rows.push([]);
+      let parentIndex=-1;
+      if (h<height){
+        if (!col[h]) throw Error();
+        const depth=k=>columns[k][h]??0;
+        while (p>=0 && depth(p)>=col[h]) p=h?parents[p][h-1]:p-1;
+        if (p<0 || depth(p)!==col[h]-1 || indices[p][h]===undefined) throw Error();
+        parents[i][h]=p;
+        parentIndex=indices[p][h];
+      }
+      indices[i][h]=rows[h].length;
+      rows[h].push({position:i-h,parentIndex,red:!!marks[i][h]});
+    }
+  });
+  return rows;
+}
 function expandall(){
   if (input==dg("input").value&&inputn==dg("inputn").value) return;
   input=dg("input").value;
   inputn=dg("inputn").value;
-  dg("output").value=input.split(lineBreakRegex).map(e=>expandmultilimited(e,inputn)).join("\n");
+  const charts=dg('mountains');
+  charts.textContent='';
+  const lines=input.split(lineBreakRegex);
+  dg('output').value=lines.map((line,index)=>{
+    if (!line.trim()) return '';
+    const group=document.createElement('section');
+    charts.appendChild(group);
+    try {
+      let rows=parseColumns(line);
+      drawMountain(group,(lines.length>1?`第 ${index+1} 行 · `:'')+'原序列',rows);
+      const steps=inputn.split(',').map(s=>s.trim());
+      if (!steps.every(s=>/^\d+$/.test(s))) throw Error();
+      for (let i=0;i<steps.length && rows.length;i++){
+        const n=Math.min(steps[i],10);
+        rows=expand(rows,n);
+      }
+      drawMountain(group,'展开后',rows);
+      return formatColumns(rows);
+    } catch (error){
+      const message=document.createElement('div');
+      message.className='error';
+      message.textContent='无法展开，请检查序列和展开参数。';
+      group.appendChild(message);
+      return '';
+    }
+  }).join('\n');
 }
 window.onpopstate=function (e){
   load();

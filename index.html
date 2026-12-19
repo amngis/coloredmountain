@@ -1,20 +1,40 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>YNySequence</title>
+  <title>ColoredMountain · 山脉图</title>
   <script src="./script.js"></script>
+  <style>
+    body {max-width:1000px;margin:auto;padding:16px;background:#f4f7fa;color:#193650;font:16px/1.5 system-ui,sans-serif}
+    h1 {font-size:24px;margin:0 0 16px}
+    form,section {background:white;border:1px solid #d6e0e8;border-radius:12px;padding:16px;margin-bottom:16px}
+    textarea,input,button {box-sizing:border-box;font:16px monospace;border:1px solid #bccbd7;border-radius:6px;padding:8px}
+    textarea {display:block;width:100%;margin:6px 0 12px;resize:vertical;white-space:pre}
+    input {width:8em;max-width:40%}
+    button {background:#11675e;color:white;border:none;cursor:pointer}
+    small,footer {color:#516a7c;font-size:13px}
+    figure {margin:0;overflow:auto;max-height:65vh}
+    figcaption {position:sticky;left:0;font-weight:bold}
+    figure>div {width:max-content;font:16px/2 monospace;color:#11675e;user-select:all}
+    figure+figure {border-top:1px solid #e4ebef;padding-top:12px}
+    svg {display:block;margin:auto}
+    .error {color:#a53824}
+  </style>
 </head>
 <body>
-  <h1>YNySequence</h1>
-  <form name=form>
-    <textarea id="input" style="width:calc(100% - 8px);height:calc(100% - 28px);text-align:left;white-space:pre;margin:0;border:1px solid black;resize:both;font-family:monospace;font-size:13.5px;padding:4px;" oninput="requestAnimationFrame(expandall)" contentEditable>1,2,4,8,10,8</textarea>
-    <input id="inputn" type="text" oninput="requestAnimationFrame(expandall)" value="3">
-    <input type="button" value="Expand" onclick="expandall()">
+  <h1>ColoredMountain · 山脉图</h1>
+  <form name="form" onsubmit="expandall();return false" oninput="requestAnimationFrame(expandall)">
+    <label for="input">原序列 <small>每行一组，每对括号代表一列，从下往上填写，省略末尾的 0，空列写作 (0)，数字后加 * 表示红色山脉，如 (3,2*)</small></label>
+    <textarea id="input" rows="2">(0)(1)(2,1)(3,2,1)(4,3,2)</textarea>
+    <label for="inputn">展开 n</label>
+    <input id="inputn" type="text" value="3">
+    <button>展开</button><br>
+    <small>多步用逗号分隔，每步最多 10。计数序列假定输入为标准记号，固定前缀，统计有限步展开可达的不同末列（含自身）。? 表示未能完成计数。</small>
   </form>
-  <textarea id="output" style="width:calc(100% - 8px);height:calc(100% - 28px);text-align:left;white-space:pre;margin:0;border:1px solid black;resize:both;font-family:monospace;font-size:13.5px;padding:4px;" readonly></textarea>
-  <div>"Inspired by Y sequence by Yukito"</div>
-  <div>Version 1 (+0.1.1)-a</div>
+  <div id="mountains"></div>
+  <label for="output">展开结果</label>
+  <textarea id="output" rows="2" readonly></textarea>
+  <footer>Inspired by Y sequence by Yukito · Version 1 (+0.1.1)-a</footer>
 </body>
 </html>
