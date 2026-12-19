@@ -44,7 +44,8 @@ function expand(mountain,n){
     badRootSeamHeight++;
     //Create Mt.Fuji shell
     for (var i=1;i<=n;i++){ //iteration
-      for (var j=badRootSeam;j<afterCutLength;j++){ //seam
+      const end=peak.red && i===n ? badRootSeam+1 : afterCutLength;
+      for (var j=badRootSeam;j<end;j++){ //seam
         var isAscending;
         var p=0; //simplified; may not work
         while (mountain[badRootHeight][p].position+badRootHeight<j) p++;
@@ -204,8 +205,14 @@ function expandRed(result,mountain,n,seam,h){
     columns[node.position+k].push({parent:parent?parent.position+k:-1,red:node.red});
   }));
   const indices=result.map((row,k)=>new Map(row.map((node,i)=>[node.position+k,i])));
+  // Only descendants of the seam at the cut level climb with it.
+  const ascending=new Set([seam]);
+  for (let j=seam+1;j<last;j++){
+    if (ascending.has(columns[j][h]?.parent)) ascending.add(j);
+  }
   for (let i=1;i<=n;i++){
-    for (let j=seam;j<last;j++){
+    // The final copy ends at the join itself.
+    for (let j=seam;j<(i===n?seam+1:last);j++){
       const col=j+i*width;
       function append(k,parent,red){
         if (!result[k]) { result.push([]); indices.push(new Map()); }
@@ -230,7 +237,13 @@ function expandRed(result,mountain,n,seam,h){
           append(k+i-1,parent,red);
         }
       }else{
-        columns[j].forEach(({parent,red},k)=>append(k,parent>=seam?parent+i*width:parent,red));
+        columns[j].forEach(({parent,red},k)=>{
+          const target=parent>=seam?parent+i*width:parent;
+          if (k===h && ascending.has(j)){
+            for (let level=h;level<h+i;level++) append(level,target,red);
+          }
+          append(k>=h && ascending.has(j)?k+i:k,target,red);
+        });
       }
     }
   }
