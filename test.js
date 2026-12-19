@@ -80,3 +80,19 @@ for (const input of ['(0)(1*)(1*)', '(0)(1*)(2*)', '(0)(1*)(2,1)(3,2)',
     assert.equal(countingSequence(rows), expected.join(','), formatColumns(rows));
   }
 }
+
+check('(0)(1**)', [3], '(0)(1*)(2*,1*)(3*,2*,1*)');
+check('(0)(1**)', [1,2], '(0)(1)(2,1)');
+check('(0)(1*)(2**)', [2], '(0)(1*)(2*)(3*,1*)');
+check('(0)(1**)(2**)', [2], '(0)(1**)(2*)(3**,1**)(4*,2*)');
+check('(0)(1*)(2**,1**)', [2], '(0)(1*)(2**,1*)(3**,2*,1*)');
+check('(0)(1**)(2**,1**)', [2], '(0)(1**)(2*,1**)(3*,2*,1**)');
+assert.equal(countingSequence(parseColumns('(0)(1**)(2**,1**)')), '1,4,10');
+assert.throws(()=>parseColumns('(0**)'));
+assert.throws(()=>parseColumns('(0)(1** * )'));
+check('(0)(1***)', [3], '(0)(1**)(2**,1**)(3**,2**,1**)');
+check('(0)(1****)', [1,1,1,1], '(0)(1)');
+check('(0)(1***)(2****,1****)', [1], '(0)(1***)(2****,1***)');
+const stars = '*'.repeat(100);
+check(`(0)(1${stars})`, [1], `(0)(1${stars.slice(1)})`);
+assert.equal(countingSequence(parseColumns(`(0)(1${stars})`)), '1,102');

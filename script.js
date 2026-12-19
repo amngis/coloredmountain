@@ -12,23 +12,19 @@ function dg(s){
 }
 function expand(mountain,n){
   const last=mountain[0].length-1;
-  let lowestRed=-1, top=-1;
+  let lowestMarked=-1, top=-1;
   for (let h=0;h<mountain.length;h++){
     const edge=mountain[h].at(-1);
     if (edge.position+h!==last || edge.parentIndex<0) break;
-    if (edge.red && lowestRed<0) lowestRed=h;
+    if (edge.grade && lowestMarked<0) lowestMarked=h;
     top=h;
   }
   const result=mountainPrefix(mountain,last);
   if (!n || top<0) return result;
   const row=mountain[top];
-  let root=row[row.at(-1).parentIndex];
-  if (lowestRed>=0){
-    // A: the top tree determines the block, the lowest red edge the insertion level.
-    while (root.red && root.parentIndex>=0) root=row[root.parentIndex];
-    return expandRed(result,mountain,n,root.position+top,top,lowestRed);
-  }
-  return expandBlack(result,mountain,n,root.position+top,top);
+  const parent=row[row.at(-1).parentIndex];
+  if (lowestMarked>=0) return expandColored(result,mountain,n,top,lowestMarked);
+  return expandBlack(result,mountain,n,parent.position+top,top);
 }
 function expandBlack(result,mountain,n,badRootSeam,badRootHeight){
   // Copy the seam block. Below the cut, its first column inherits the cut's parents.
@@ -44,33 +40,37 @@ function expandBlack(result,mountain,n,badRootSeam,badRootHeight){
         const source=join?mountain[h].at(-1):row[j];
         let parentIndex=source.parentIndex;
         if (parentIndex>=start) parentIndex+=(join?i-1:i)*size;
-        row.push({position:row[j].position+i*width,parentIndex,red:source.red});
+        row.push({position:row[j].position+i*width,parentIndex,grade:source.grade});
       }
     }
   }
   return result;
 }
 // Repeat the top tree's parent pattern, not its numeric depths.
-function expandRed(result,mountain,n,seam,h,lowestRed){
-  const last=mountain[0].length-1, width=last-seam;
+function expandColored(result,mountain,n,h,lowestMarked){
+  const last=mountain[0].length-1;
   const columns=mountain[0].map(()=>[]);
   mountain.forEach((row,k)=>row.forEach(node=>{
     const parent=row[node.parentIndex];
     const col=node.position+k, parentCol=parent?parent.position+k:-1;
-    // Compute absolute support bottom-up on the original tree, before demotion.
-    // Both endpoints of a higher edge must themselves be supported edges.
-    const supported=node.red && (k===0 ||
-      (columns[col][k-1].supported && columns[parentCol][k-1].supported));
-    columns[col].push({parent:parentCol,red:node.red,supported});
+    // Absolute support is the weakest grade in the original dependency tree.
+    const support=k===0 || !parent ? node.grade : Math.min(node.grade,
+      columns[col][k-1].support,columns[parentCol][k-1].support);
+    columns[col].push({parent:parentCol,grade:node.grade,support});
   }));
-  // Support decides priority, not whether other red labels are erased.
-  let selected=lowestRed;
-  for (let k=h;k>lowestRed;k--){
-    if (columns[last][k].red && !columns[last][k].supported){
+  let selected=lowestMarked;
+  for (let k=h;k>lowestMarked;k--){
+    const edge=columns[last][k];
+    if (edge.support<edge.grade){
       selected=k;
       break;
     }
   }
+  const grade=columns[last][selected].grade;
+  // Follow the top tree until the first strictly lower label.
+  let seam=columns[last][h].parent;
+  while (columns[seam][h].grade>=grade) seam=columns[seam][h].parent;
+  const width=last-seam;
   const indices=result.map((row,k)=>new Map(row.map((node,i)=>[node.position+k,i])));
   // Only descendants of the seam at the cut level climb with it.
   const ascending=new Set([seam]);
@@ -81,36 +81,36 @@ function expandRed(result,mountain,n,seam,h,lowestRed){
     // The final copy ends at the join itself.
     for (let j=seam;j<(i===n?seam+1:last);j++){
       const col=j+i*width;
-      function append(k,parent,red){
+      function append(k,parent,grade){
         if (!result[k]) { result.push([]); indices.push(new Map()); }
         const parentIndex=parent<0?-1:indices[k].get(parent);
-        if (parentIndex===undefined) throw Error('Missing red expansion parent');
+        if (parentIndex===undefined) throw Error('Missing colored expansion parent');
         indices[k].set(col,result[k].length);
-        result[k].push({position:col-k,parentIndex,red});
+        result[k].push({position:col-k,parentIndex,grade});
       }
       if (j===seam){
-        // Replace the selected edge with i black edges and lift its suffix.
+        // Replace the selected edge with i edges one grade lower and lift its suffix.
         for (let k=0;k<h+i;k++){
           const {parent}=columns[last][Math.min(k,h)];
-          const red=k<selected ? columns[last][k].red :
-            k>=selected+i && columns[last][k-i+1].red;
-          append(k,parent>=seam?parent+(i-1)*width:parent,red);
+          const label=k<selected ? columns[last][k].grade :
+            k>=selected+i ? columns[last][k-i+1].grade : grade-1;
+          append(k,parent>=seam?parent+(i-1)*width:parent,label);
         }
-        append(h+i,-1,false);
+        append(h+i,-1,0);
       }else{
-        for (const [k,{parent,red}] of columns[j].entries()){
+        for (const [k,{parent,grade}] of columns[j].entries()){
           const target=parent>=seam?parent+i*width:parent;
           if (k===h && ascending.has(j)){
-            for (let level=h;level<h+i;level++) append(level,target,red);
+            for (let level=h;level<h+i;level++) append(level,target,grade);
           }
           const level=k>=h && ascending.has(j)?k+i:k;
           // An external parent may not reach the lifted level. End the column
           // there instead of creating nodes above a missing edge.
           if (parent>=0 && !indices[level]?.has(target)){
-            append(level,-1,false);
+            append(level,-1,0);
             break;
           }
-          append(level,target,red);
+          append(level,target,grade);
         }
       }
     }
@@ -120,7 +120,7 @@ function expandRed(result,mountain,n,seam,h,lowestRed){
 var input="";
 var inputn="3";
 // Truncation is reachable by repeated [0]. Keep the actual nodes so that
-// red edges and parent indices survive.
+// edge grades and parent indices survive.
 function mountainPrefix(rows,width){
   return rows.map((row,h)=>row.filter(node=>node.position+h<width))
              .filter(row=>row.length);
@@ -137,9 +137,9 @@ function countingSequence(rows){
     for (const node of row){
       if (node.parentIndex<0) continue;
       const parent=row[node.parentIndex];
-      // Red costs one demotion. Black costs one replacement by the parent
+      // Each star costs one demotion. Black costs one replacement by the parent
       // suffix, which must itself be exhausted before moving lower.
-      steps[node.position+h]+=steps[parent.position+h]+(node.red?2n:1n);
+      steps[node.position+h]+=steps[parent.position+h]+BigInt(node.grade+1);
     }
   }
   return steps.map(count=>count+1n).join(',');
@@ -162,19 +162,27 @@ function drawMountain(container,label,rows){
   // Align nodes by column.
   const x=(node,h)=>dx*(node.position+h+0.5);
   const y=h=>height-dy*(h+0.5);
-  let edges='', redEdges='';
+  const edges=new Map();
+  let labels='';
   rows.forEach((row,h)=>{
     for (const node of row){
       const cx=x(node,h), cy=y(h), parent=row[node.parentIndex];
       if (parent){
         const edge=`M${x(parent,h)} ${cy}L${cx} ${cy-dy}L${cx} ${cy}`;
-        if (node.red) redEdges+=edge; else edges+=edge;
+        const grade=node.grade;
+        edges.set(grade,(edges.get(grade) || '')+edge);
+        if (grade>=3) labels+=`<text x="${cx-5}" y="${cy-dy+12}" text-anchor="end" font-size="11" fill="#555">★${grade}</text>`;
       }
     }
   });
-  figure.insertAdjacentHTML('beforeend',`<svg width="${width}" height="${height}" role="img" aria-label="${label}">
-    <path d="${edges}" stroke="#75a9a5" stroke-width="1.6" fill="none"/>
-    <path d="${redEdges}" stroke="#d32f36" stroke-width="2" fill="none"/></svg>`);
+  // Cap lightness for contrast; numeric labels distinguish higher grades.
+  const paths=Array.from(edges.keys()).sort((a,b)=>a-b).map(grade=>{
+    const shade=Math.min(224,256-256/2**grade);
+    const color='#'+shade.toString(16).padStart(2,'0').repeat(3);
+    const strokeWidth=1.6+Math.min(grade,4)*0.4;
+    return `<path d="${edges.get(grade)}" stroke="${color}" stroke-width="${strokeWidth}" fill="none"/>`;
+  }).join('');
+  figure.insertAdjacentHTML('beforeend',`<svg width="${width}" height="${height}" role="img" aria-label="${label}">${paths}${labels}</svg>`);
 }
 // Each column lists parent-chain depths from the base to the peak.
 function formatColumns(rows){
@@ -186,17 +194,17 @@ function formatColumns(rows){
       const depth=node.parentIndex<0?0:depths[node.parentIndex]+1;
       depths.push(depth);
       // Omit the terminal zero except for a single-node column.
-      if (h===0 || depth>0) columns[node.position+h].push(node.red?depth+'*':depth);
+      if (h===0 || depth>0) columns[node.position+h].push(depth+'*'.repeat(node.grade));
     }
   });
   return columns.map(col=>'('+col.join(',')+')').join('');
 }
 function parseColumns(line){
-  if (!/^\s*(?:\(\s*\d+\*?(?:\s*,\s*\d+\*?)*\s*\)\s*)+$/.test(line)) throw Error();
+  if (!/^\s*(?:\(\s*\d+\**(?:\s*,\s*\d+\**)*\s*\)\s*)+$/.test(line)) throw Error();
   const marks=line.match(/\([^)]+\)/g).map(group=>group.slice(1,-1).split(',').map(token=>{
-    const red=/^\s*[1-9]\d*\*\s*$/.test(token);
-    if (token.includes('*') && !red) throw Error();
-    return red;
+    const stars=token.match(/\*/g)?.length ?? 0;
+    if (stars && !/^\s*[1-9]/.test(token)) throw Error();
+    return stars;
   }));
   line=line.replace(/\*/g,'');
   const columns=line.match(/\([^)]+\)/g).map(group=>group.slice(1,-1).split(',').map(Number));
@@ -221,7 +229,7 @@ function parseColumns(line){
         parentIndex=indices[p][h];
       }
       indices[i][h]=rows[h].length;
-      rows[h].push({position:i-h,parentIndex,red:!!marks[i][h]});
+      rows[h].push({position:i-h,parentIndex,grade:marks[i][h] ?? 0});
     }
   });
   return rows;
