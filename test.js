@@ -44,3 +44,39 @@ check('(0)(1*)(1*)', [2,0,2,1,1,1], '(0)(1*)(1)(2*,1)(3,1)');
 const round = [2,0,2,0,1,1,1];
 check('(0)(1*)(2*)(3*)', [...round, ...round],
   '(0)(1*)(2*)(3)(4*,1*)(5,2*)(6,1*)(7,2)');
+
+const {countingSequence} = page;
+assert.equal(countingSequence([]), '');
+assert.equal(countingSequence(parseColumns('(0)(1*)(1)(2*,1*)')), '1,3,2,6');
+assert.equal(countingSequence(parseColumns('(0)(1*)(1)(2*,1)')), '1,3,2,5');
+// A full triangle doubles at each column, past both the old step budget
+// and the exact integer range of Number. A final root still counts as one.
+let triangle = '(0)';
+const counts = [1n];
+for (let i=1;i<=64;i++) {
+  triangle += `(${Array.from({length:i}, (_,k)=>i-k).join(',')})`;
+  counts.push(2n ** BigInt(i));
+}
+assert.equal(countingSequence(parseColumns(triangle+'(0)')), counts.join(',')+',1');
+
+// Check red support, black replacement by a red parent, and generated blocks
+// against actual fixed-width traversal, independently of the counting formula.
+for (const input of ['(0)(1*)(1*)', '(0)(1*)(2*)', '(0)(1*)(2,1)(3,2)',
+                     '(0)(1)(2*,1*)(3*,2*,1*)', '(0)(1*)(2*,1*)(3*,2*,1*)']) {
+  const original = parseColumns(input);
+  for (const rows of [original, expand(original, 3)]) {
+    const expected = rows[0].map((_, i) => {
+      const width = i + 1;
+      let current = page.mountainPrefix(rows, width);
+      const seen = new Set();
+      while (current[0]?.length === width) {
+        const key = formatColumns(current);
+        assert.ok(!seen.has(key), `Repeated state: ${key}`);
+        seen.add(key);
+        current = page.mountainPrefix(expand(current, 1), width);
+      }
+      return seen.size;
+    });
+    assert.equal(countingSequence(rows), expected.join(','), formatColumns(rows));
+  }
+}

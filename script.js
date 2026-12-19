@@ -127,30 +127,22 @@ function mountainPrefix(rows,width){
 }
 function countingSequence(rows){
   if (!rows.length) return '';
-  const ranks=[];
-  let budget=10000;
-  for (let width=1;width<=rows[0].length;width++){
-    // For a standard input, each prefix and all its descendants are standard.
-    // Every positive expansion has the same first replacement column.
-    // Later columns can be deleted, but cannot change that column until
-    // it becomes the last one. Thus [1] followed by truncation suffices.
-    let current=mountainPrefix(rows,width);
-    const seen=new Set();
-    try {
-      while (current[0]?.length===width){
-        const key=formatColumns(current);
-        if (seen.has(key) || --budget<0) throw Error();
-        seen.add(key);
-        if (current[0][width-1].parentIndex<0) break;
-        current=mountainPrefix(expand(current,1),width);
-      }
-      ranks.push(seen.size);
-    } catch (error){
-      // Do not report a partial traversal as an exact count.
-      ranks.push('?');
+  // Count transitions to (0), not states. Every positive step has the same
+  // first replacement, so later columns can be ignored at fixed width.
+  const steps=rows[0].map(()=>0n);
+  for (let h=rows.length-1;h>=0;h--){
+    // Before visiting an edge, its parent's count includes exactly the
+    // suffix from h upwards: higher rows first, then this row left to right.
+    const row=rows[h];
+    for (const node of row){
+      if (node.parentIndex<0) continue;
+      const parent=row[node.parentIndex];
+      // Red costs one demotion. Black costs one replacement by the parent
+      // suffix, which must itself be exhausted before moving lower.
+      steps[node.position+h]+=steps[parent.position+h]+(node.red?2n:1n);
     }
   }
-  return ranks.join(',');
+  return steps.map(count=>count+1n).join(',');
 }
 function drawMountain(container,label,rows){
   const figure=document.createElement('figure');
