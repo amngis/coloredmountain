@@ -10,150 +10,204 @@ window.onload=function (){
 function dg(s){
   return document.getElementById(s);
 }
-function expand(mountain,n){
-  const last=mountain[0].length-1;
-  let lowestMarked=-1, top=-1;
-  for (let h=0;h<mountain.length;h++){
-    const edge=mountain[h].at(-1);
-    if (edge.position+h!==last || edge.parentIndex<0) break;
-    if (edge.grade && lowestMarked<0) lowestMarked=h;
-    top=h;
-  }
-  const result=mountainPrefix(mountain,last);
-  if (!n || top<0) return result;
-  const row=mountain[top];
-  const peak=row.at(-1), parent=row[peak.parentIndex];
-  // A black cut replaces the peak and leaves the lower edges intact.
-  // Keep at least one black edge immediately above the highest marked edge:
-  // either a lower cover survives, or the parent supplies a new black edge.
-  const keepsCover=peak.grade===0 && (
-    (top>0 && mountain[top-1].at(-1).grade===0) ||
-    (parent.parentIndex>=0 && parent.grade===0)
-  );
-  if (lowestMarked>=0 && !keepsCover) return expandColored(result,mountain,n,top,lowestMarked);
-  return expandBlack(result,mountain,n,parent.position+top,top);
+// 去掉末列（列号 = last），保留其余节点。末列是 最右一列，各行里它的节点都排在末尾，
+// 所以剩余节点的 parentIndex 不需要改。
+function mountainPrefix(mountain, last){
+  const result = mountain.map((row, h) => row.filter(node => node.position + h < last));
+  while (result.length && !result[result.length - 1].length) result.pop();
+  return result;
 }
-function expandBlack(result,mountain,n,badRootSeam,badRootHeight){
-  // Copy the seam block. Below the cut, its first column inherits the cut's parents.
-  const last=mountain[0].length-1, width=last-badRootSeam;
-  for (let h=0;h<result.length;h++){
-    const row=result[h], end=row.length;
-    const start=row.findIndex(node=>node.position+h>=badRootSeam);
-    if (start<0) continue;
-    const size=end-start;
-    for (let i=1;i<=n;i++){
-      for (let j=start;j<end;j++){
-        const join=h<badRootHeight && j===start;
-        const source=join?mountain[h].at(-1):row[j];
-        let parentIndex=source.parentIndex;
-        if (parentIndex>=start) parentIndex+=(join?i-1:i)*size;
-        row.push({position:row[j].position+i*width,parentIndex,grade:source.grade});
+
+function expand(mountain, n){
+  const last = mountain[0].length - 1;
+  let lowestMarked = -1, top = -1;
+  for (let h = 0; h < mountain.length; h++){
+    const edge = mountain[h].at(-1);
+    if (edge.position + h !== last || edge.parentIndex < 0) break;
+    if (edge.grade && lowestMarked < 0) lowestMarked = h;
+    top = h;
+  }
+  const result = mountainPrefix(mountain, last);
+  if (!n || top < 0) return result;
+  if (lowestMarked >= 0) return expandColored(result, mountain, n);
+  const row = mountain[top], peak = row.at(-1), parent = row[peak.parentIndex];
+  return expandBlack(result, mountain, n, parent.position + top, top);
+}
+
+// expandBlack 只改一行：颜色取被复制的块
+//   grade: row[j].grade          // 原来是 source.grade
+// 黑色剪断：复制缝块。
+// 剪断高度以下的行，块的首列沿用剪断处（原末列）的父节点；其余按块链式接到前一份副本。
+// 颜色一律取自被复制的块，这样末列全黑时 (0)(1*)(2,1)[2] → (0)(1*)(2*)(3*) 而不是 (0)(1*)(2)(3)。
+function expandBlack(result, mountain, n, badRootSeam, badRootHeight){
+  const last = mountain[0].length - 1;
+  const width = last - badRootSeam;                 // 每份副本整体右移的距离
+  for (let h = 0; h < result.length; h++){
+    const row = result[h];
+    const end = row.length;                         // 复制前块的末尾（下标），副本追加在其后
+    const start = row.findIndex(node => node.position + h >= badRootSeam);
+    if (start < 0) continue;                        // 这一行没有缝块，跳过
+    const size = end - start;                       // 缝块在该行的节点数
+    for (let i = 1; i <= n; i++){
+      for (let j = start; j < end; j++){
+        const join = h < badRootHeight && j === start;          // 剪断以下、块的首节点：接回剪断处
+        const source = join ? mountain[h].at(-1) : row[j];      // 父节点来源：剪断处 / 块本身
+        let parentIndex = source.parentIndex;
+        if (parentIndex >= start) parentIndex += (join ? i - 1 : i) * size;   // 父节点在块内 → 指向前一份副本
+        row.push({
+          position: row[j].position + i * width,
+          parentIndex,
+          grade: row[j].grade                       // ← 改动：颜色取被复制的块
+        });
       }
     }
   }
   return result;
 }
-// Repeat the top tree's parent pattern, not its numeric depths.
-function expandColored(result,mountain,n,h,lowestMarked){
-  const last=mountain[0].length-1;
-  const columns=mountain[0].map(()=>[]);
-  mountain.forEach((row,k)=>row.forEach(node=>{
-    const parent=row[node.parentIndex];
-    const col=node.position+k, parentCol=parent?parent.position+k:-1;
-    // Absolute support is the weakest grade in the original dependency tree.
-    const support=k===0 || !parent ? node.grade : Math.min(node.grade,
-      columns[col][k-1].support,columns[parentCol][k-1].support);
-    columns[col].push({parent:parentCol,grade:node.grade,support});
-  }));
-  // First unsupported edge from the top wins. Otherwise select the
-  // weakest positive grade, breaking ties toward the base (scheme A).
-  let selected=lowestMarked;
-  for (let k=h;k>=lowestMarked;k--){
-    const edge=columns[last][k];
-    if (edge.support<edge.grade){
-      selected=k;
-      break;
+
+function expandColored(result, mountain, n){
+  const last = mountain[0].length - 1;
+  const colNode = [];
+  for (let r = 0; r < mountain.length; r++){
+    const row = mountain[r];
+    for (let i = 0; i < row.length; i++) if (row[i].position + r === last) colNode[r] = row[i];
+  }
+  const H = colNode.length - 1;                       // 条目在行 0..H-1，根在行 H
+  const depthOf = mountain.map(row => { const d = []; for (let i = 0; i < row.length; i++){ const p = row[i].parentIndex; d.push(p < 0 ? 0 : d[p] + 1); } return d; });
+  const depC = [], gradeC = [];
+  for (let h = 0; h < H; h++){ depC[h] = depthOf[h].indexOf(depthOf[h].find((_, i) => mountain[h][i] === colNode[h])); }
+  // 上面一行写得绕，等价于：depC[h] = 末列第 h 行节点的深度；写成下面这样更清楚：
+  for (let h = 0; h < H; h++){ const i = mountain[h].indexOf(colNode[h]); depC[h] = depthOf[h][i]; gradeC[h] = colNode[h].grade; }
+
+  // 1) 行号最大的带星项去星 → B
+  let sel = -1;
+  for (let h = 0; h < H; h++) if (gradeC[h] > 0) sel = h;
+  const B = { depth: depC.slice(), grade: gradeC.map((g, h) => (h === sel ? g - 1 : g)) };
+
+  // 同行左侧最近节点（左脚 / 左滑）
+  const leftOf = r => { const row = mountain[r]; const i = row.indexOf(colNode[r]); return i > 0 ? row[i - 1] : null; };
+  const leftOfNode = nd => { const row = mountain[nd.row]; const i = row.indexOf(nd.node); return i > 0 ? row[i - 1] : null; };
+
+  // 2) a
+  const topNode = { row: 0, node: colNode[0] };
+  let a;
+  if (sel === 0) a = { row: 0, node: leftOf(0) };
+  else if (gradeC[0] > 0) a = topNode;                          // 「？」顶项自身带星
+  else {
+    let cur = topNode, guard = 0;
+    while (cur && guard++ < 1e4){
+      const nd = cur.node;
+      if (nd.parentIndex >= 0) cur = { row: cur.row, node: mountain[cur.row][nd.parentIndex] };
+      else { const l = leftOfNode(cur); if (!l) break; cur = { row: cur.row, node: l }; }
+      const c = cur.node;
+      if (cur.row === sel && (c.parentIndex < 0 || depthOf[cur.row][c.parentIndex] === 0)) break;
     }
-    if (edge.grade && edge.grade<=columns[last][selected].grade) selected=k;
+    a = cur;
   }
-  const grade=columns[last][selected].grade;
-  // Follow the top tree until the first strictly lower label.
-  let seam=columns[last][h].parent;
-  while (columns[seam][h].grade>=grade) seam=columns[seam][h].parent;
-  const width=last-seam;
-  const indices=result.map((row,k)=>new Map(row.map((node,i)=>[node.position+k,i])));
-  // Only descendants of the seam at the cut level climb with it.
-  const ascending=new Set([seam]);
-  for (let j=seam+1;j<last;j++){
-    if (ascending.has(columns[j][h]?.parent)) ascending.add(j);
+  const aCol = a ? a.node.position + a.row : -1;
+
+  // 3) 颜色链
+  const chain = [];
+  { let cur = a, guard = 0;
+    while (cur && guard++ < 1e4){
+      chain.push(cur.node.grade);
+      const nd = cur.node;
+      if (nd.parentIndex >= 0 && depthOf[cur.row][nd.parentIndex] > 0) cur = { row: cur.row, node: mountain[cur.row][nd.parentIndex] };
+      else { const l = leftOfNode(cur); cur = l ? { row: cur.row, node: l } : null; }
+    } }
+  const chainColor = m => (m < chain.length ? chain[m] : 0);
+
+  // ---- 以下结构与上一版相同：放列、爬升/回接 ----
+  const rows = result.map(r => r.slice());
+  const depths = rows.map(row => { const d = []; for (let i = 0; i < row.length; i++){ const p = row[i].parentIndex; d.push(p < 0 ? 0 : d[p] + 1); } return d; });
+  const ensureRow = r => { while (rows.length <= r){ rows.push([]); depths.push([]); } };
+  for (let h = 0; h < H; h++){
+    ensureRow(h);
+    rows[h].push({ position: colNode[h].position, parentIndex: colNode[h].parentIndex, grade: B.grade[h] });
+    depths[h].push(depths[h][colNode[h].parentIndex] + 1);
   }
-  for (let i=1;i<=n;i++){
-    // The final copy ends at the join itself.
-    for (let j=seam;j<(i===n?seam+1:last);j++){
-      const col=j+i*width;
-      function append(k,parent,grade){
-        if (!result[k]) { result.push([]); indices.push(new Map()); }
-        const parentIndex=parent<0?-1:indices[k].get(parent);
-        if (parentIndex===undefined) throw Error('Missing colored expansion parent');
-        indices[k].set(col,result[k].length);
-        result[k].push({position:col-k,parentIndex,grade});
-      }
-      if (j===seam){
-        // Replace the selected edge with i edges one grade lower and lift its suffix.
-        for (let k=0;k<h+i;k++){
-          const {parent}=columns[last][Math.min(k,h)];
-          const label=k<selected ? columns[last][k].grade :
-            k>=selected+i ? columns[last][k-i+1].grade : grade-1;
-          append(k,parent>=seam?parent+(i-1)*width:parent,label);
-        }
-        append(h+i,-1,0);
-      }else{
-        for (const [k,{parent,grade}] of columns[j].entries()){
-          const target=parent>=seam?parent+i*width:parent;
-          if (k===h && ascending.has(j)){
-            for (let level=h;level<h+i;level++) append(level,target,grade);
-          }
-          const level=k>=h && ascending.has(j)?k+i:k;
-          // An external parent may not reach the lifted level. End the column
-          // there instead of creating nodes above a missing edge.
-          if (parent>=0 && !indices[level]?.has(target)){
-            append(level,-1,0);
-            break;
-          }
-          append(level,target,grade);
-        }
-      }
+  ensureRow(H);
+  rows[H].push({ position: last - H, parentIndex: -1, grade: 0 }); depths[H].push(0);
+
+  const placeColumn = (c, spec) => {
+    const nodes = [];
+    for (let r = 0; r < spec.depth.length; r++){
+      ensureRow(r);
+      let pi = -1;
+      for (let i = depths[r].length - 1; i >= 0; i--) if (depths[r][i] === spec.depth[r] - 1){ pi = i; break; }
+      if (pi < 0) throw new Error('展开失败：行 ' + r + ' 缺父节点');
+      rows[r].push({ position: c - r, parentIndex: pi, grade: spec.grade[r] });
+      depths[r].push(spec.depth[r]); nodes[r] = rows[r].length - 1;
     }
+    const hgt = spec.depth.length; ensureRow(hgt);
+    rows[hgt].push({ position: c - hgt, parentIndex: -1, grade: 0 }); depths[hgt].push(0);
+    return nodes;
+  };
+  const hitsA = (r, idx) => { let i = idx, g = 0; while (i >= 0 && g++ < 1e4){ const nd = rows[r][i]; if (nd.position + r === aCol) return true; i = nd.parentIndex; } return false; };
+  const isExpRoot = (r, idx) => { const nd = rows[r][idx]; if (nd.parentIndex < 0) return false; const p = rows[r][nd.parentIndex]; return p.parentIndex < 0 && p.position + r >= last; };
+
+  // 4) 副本：颜色 = 峰顶取链，其余取 B，填补 0
+  const colors = (spec, m) => spec.depth.map((d, r) => r === 0 ? chainColor(m - 1) : (r < H ? B.grade[r] : 0));
+  let spec = { depth: [...B.depth.map(d => d + 1), 1] };          // 第 1 个副本 = 链式复制 B
+  let nodes = placeColumn(last + 1, { depth: spec.depth, grade: colors(spec, 1) });
+  for (let m = 2; m <= n - 1; m++){
+    const HS = spec.depth.length, climb = [];
+    for (let r = 0; r < HS; r++){
+      let c = hitsA(r, nodes[r]);
+      if (!c && r > 0 && isExpRoot(r, nodes[r])) c = climb[r - 1];
+      climb[r] = c;
+    }
+    const d = spec.depth.map((x, r) => x + (climb[r] ? 1 : 0));
+    if (HS >= 2 && climb[HS - 1] && spec.depth[HS - 2] === spec.depth[HS - 1] + 1) d.push(1);
+    spec = { depth: d };
+    nodes = placeColumn(last + m, { depth: d, grade: colors(spec, m) });
   }
-  return result;
+  while (rows.length && !rows[rows.length - 1].length) rows.pop();
+  return rows;
 }
+
 var input="";
 var inputn="3";
 // Truncation is reachable by repeated [0]. Keep the actual nodes so that
 // edge grades and parent indices survive.
-function mountainPrefix(rows,width){
-  return rows.map((row,h)=>row.filter(node=>node.position+h<width))
-             .filter(row=>row.length);
+// 取列 0..c 的前缀山，并重排 parentIndex
+function prefixRows(rows,c){
+  const out=[],remap=[];
+  rows.forEach((row,h)=>{
+    const nr=[],mp=[];
+    row.forEach((nd,i)=>{
+      if (nd.position+h<=c){ mp[i]=nr.length; nr.push({position:nd.position,parentIndex:nd.parentIndex,grade:nd.grade}); }
+    });
+    out[h]=nr; remap[h]=mp;
+  });
+  out.forEach((row,h)=>row.forEach(nd=>{ nd.parentIndex=nd.parentIndex<0?-1:remap[h][nd.parentIndex]; }));
+  while (out.length && !out[out.length-1].length) out.pop();
+  return out;
 }
+const lastIsZero=rows=>rows.length && rows[0].length && rows[0].at(-1).parentIndex<0;
+
+// 计数序列：每列取前缀（L 列），反复 [1] 展开；结果不足 L 列则停止，超过 L 列则截取前 L 列。步数即该项，循环记为 ∞。
 function countingSequence(rows){
-  if (!rows.length) return '';
-  // Count transitions to (0), not states. Every positive step has the same
-  // first replacement, so later columns can be ignored at fixed width.
-  const steps=rows[0].map(()=>0n);
-  for (let h=rows.length-1;h>=0;h--){
-    // Before visiting an edge, its parent's count includes exactly the
-    // suffix from h upwards: higher rows first, then this row left to right.
-    const row=rows[h];
-    for (const node of row){
-      if (node.parentIndex<0) continue;
-      const parent=row[node.parentIndex];
-      // Each star costs one demotion. Black costs one replacement by the parent
-      // suffix, which must itself be exhausted before moving lower.
-      steps[node.position+h]+=steps[parent.position+h]+BigInt(node.grade+1);
+  if (!rows.length || !rows[0].length) return '';
+  const out=[];
+  for (let c=0;c<rows[0].length;c++){
+    const L=c+1;
+    let m=prefixRows(rows,c), steps=0;
+    const seen=new Set();
+    while (steps<1000){
+      m=expand(m,1); steps++;
+      if (!m.length || !m[0].length || m[0].length<L) break;
+      if (m[0].length>L) m=prefixRows(m,L-1);   // 截取前 L 列
+      const key=formatColumns(m);
+      if (seen.has(key)){ steps=Infinity; break; }
+      seen.add(key);
     }
+    out.push(steps===Infinity?'∞':String(steps));
   }
-  return steps.map(count=>count+1n).join(',');
+  return out.join(',');
 }
+
+
 function drawMountain(container,label,rows){
   const figure=document.createElement('figure');
   const caption=document.createElement('figcaption');
@@ -210,20 +264,22 @@ function formatColumns(rows){
   return columns.map(col=>'('+col.join(',')+')').join('');
 }
 function parseColumns(line){
-  if (!/^\s*(?:\(\s*\d+\**(?:\s*,\s*\d+\**)*\s*\)\s*)+$/.test(line)) throw Error();
-  const marks=line.match(/\([^)]+\)/g).map(group=>group.slice(1,-1).split(',').map(token=>{
-    const stars=token.match(/\*/g)?.length ?? 0;
-    if (stars && !/^\s*[1-9]/.test(token)) throw Error();
-    return stars;
+  // 每个数字后最多一个 *；只有正整数可以带星（0* / 1** 均拒绝）
+  if (!/^\s*(?:\(\s*\d+\*?(?:\s*,\s*\d+\*?)*\s*\)\s*)+$/.test(line)) throw Error();
+  const groups=line.match(/\([^)]+\)/g);
+  const marks=groups.map(group=>group.slice(1,-1).split(',').map(token=>{
+    if (token.includes('*')){
+      if (!/^\s*[1-9]\d*\s*\*\s*$/.test(token)) throw Error();
+      return 1;
+    }
+    return 0;
   }));
-  line=line.replace(/\*/g,'');
-  const columns=line.match(/\([^)]+\)/g).map(group=>group.slice(1,-1).split(',').map(Number));
+  const columns=groups.map(group=>group.slice(1,-1).split(',').map(token=>Number(token.replace('*',''))));
   const rows=[], parents=[], indices=[];
   columns.forEach((col,i)=>{
     const height=col[0]===0?0:col.length;
     if (!height && col.length!==1) throw Error();
-    parents.push([]);
-    indices.push([]);
+    parents.push([]); indices.push([]);
     let p=i-1;
     // Include the implicit terminal root. Parent columns and row indices
     // differ on sparse upper rows.
@@ -244,6 +300,7 @@ function parseColumns(line){
   });
   return rows;
 }
+
 function expandall(){
   if (input==dg("input").value&&inputn==dg("inputn").value) return;
   input=dg("input").value;
