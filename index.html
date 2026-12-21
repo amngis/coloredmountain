@@ -24,7 +24,6 @@
 </head>
 <body>
   <h1>ColoredMountain · 山脉图</h1>
-  <p><a href="./wow.html">WOW · 矩阵与双色括号展开器</a></p>
   <form name="form" onsubmit="expandall();return false" oninput="requestAnimationFrame(expandall)">
     <label for="input">原序列 <small>每行一组，每对括号代表一列，从下往上填写，省略末尾的 0，空列写作 (0)，无星为黑色，* 为灰色，** 为浅灰色，可继续加星，如 (3****,2***)。图中三星及以上标注星级，展开时选中的带星山脉降一级</small></label>
     <textarea id="input" rows="2">(0)(1)(2,1)(3,2,1)(4,3,2)</textarea>
