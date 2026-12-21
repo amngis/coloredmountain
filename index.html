@@ -25,12 +25,12 @@
 <body>
   <h1>ColoredMountain · 山脉图</h1>
   <form name="form" onsubmit="expandall();return false" oninput="requestAnimationFrame(expandall)">
-    <label for="input">原序列 <small>每行一组，每对括号代表一列，从下往上填写，省略末尾的 0，空列写作 (0)，无星为黑色，* 为灰色，** 为浅灰色，可继续加星，如 (3****,2***)。图中三星及以上标注星级，展开时选中的带星山脉降一级</small></label>
-    <textarea id="input" rows="2">(0)(1)(2,1)(3,2,1)(4,3,2)</textarea>
+    <label for="input">原序列 <small>每行一组，每对括号代表一列，从下往上填写，省略末尾的 0，空列写作 (0)，数字后加 *n 表示红色左脚，指向同行值为 n−1 的父项，如 (2*2,1*1)</small></label>
+    <textarea id="input" rows="2">(0)(1*1)(1)(2*2,1*1)</textarea>
     <label for="inputn">展开 n</label>
     <input id="inputn" type="text" value="3">
     <button>展开</button><br>
-    <small>多步用逗号分隔，每步最多 10。计数序列假定输入为标准记号，固定前缀，统计有限步展开可达的不同末列（含自身）。</small>
+    <small>多步用逗号分隔，每步最多 10。计数序列：对每个前缀反复展开 [1] 并截断至原列数，统计直到列数减少所需的步数。? 表示未能完成计数。</small>
   </form>
   <div id="mountains"></div>
   <label for="output">展开结果</label>
