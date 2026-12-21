@@ -1,0 +1,95 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WOW · 括号展开器</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:20px 14px 80px;max-width:800px;background:#f2f5ef;color:#162f32;font:16px/1.6 system-ui}h1{font-size:24px;margin:6px 0}section,article,details{background:white;border:1px solid #d6e2db;border-radius:16px;padding:15px;margin:12px 0}button,input,select,textarea{font:inherit;border:1px solid #b8ccc2;padding:8px;border-radius:9px;color:inherit;background:white;max-width:100%}button{cursor:pointer;background:#e6f4ee;border:0;margin:3px 4px 3px 0}button:active,#go{background:#09695e;color:white}textarea,pre{font:16px/1.5 monospace;width:100%;margin:8px 0;overflow:auto}textarea{display:block}input{width:80px}pre{background:#f5f8f6;padding:10px;border-radius:8px}.wrap{white-space:pre-wrap;overflow-wrap:anywhere;color:#006359}small,summary{color:#42645e}#error{color:#ac3215}b{margin-right:12px}summary{cursor:pointer}
+</style>
+<small>WOW　/　离线实验室</small><h1>矩阵与双色括号展开器</h1>
+<section><label>示例 <select id="examples"></select></label>
+<textarea id="src" rows="3" spellcheck="false" aria-label="表达式"></textarea>
+<small>输入括号或矩阵。行用换行或 / 分隔；有多位数时请用空格分列。∅ 表示空森林。</small><p>
+<select id="mode"><option value="base">统一复制 · 候选规则</option><option value="inherit">二阶继承 · 实验规则</option></select></p>
+<label>n <input id="n" type="number" min="0" max="10000" value="3"></label>
+<button id="go">展开 [n]</button><button id="range">列出 [0]…[n]</button><button id="back">上一步</button>
+</section><div id="error" role="alert"></div><div id="out"></div>
+<details><summary>规则、范围与限制</summary>先删末列 m。若它非零，在其最后一个非零行 h 找该阶父节点 r，追加 n 份原区间 [r,m)。第 k 份中，只有 h 上方的各行 j 增加 k × (第 m 列值 − 第 r 列值)，其余不变。第一行按先序深度找父节点，下一行沿上一行父链找最近的深度减一者。二阶继承版另将纵向新块第二列（若有）的第二行调至不小于原末列第二行。<p>颜色仅支持从高到低的方括号塔，不支持分叉颜色。高阶推广为候选规则，逐项检查输出合法性。单项 n ≤ 10000，列表 n ≤ 50，另有限制防止手机卡顿。</p></details>
+<script>
+'use strict';
+function check(ok,msg){if(!ok)throw Error(msg)}
+function parse(text){
+ const s=text.trim().replace(/\s/g,'');
+ check(s,'请先输入表达式');if(s==='∅')return [[]];
+ check(text.length<=100000,'输入过长');
+ if(!s.includes('('))return text.trim().split(/\/|\r?\n/).map(line=>{
+  const t=line.trim();check(/^\d+(?:[\s,，]+\d+)*$/.test(t),'请输入数字矩阵或配对括号');
+  return (/[\s,，]/.test(t)?t.split(/[\s,，]+/):t.split('')).map(Number);
+ });
+ let i=0,d=0,cols=[],height=1;
+ while(i<s.length){
+  if(s[i]===')'&&d){i++;d--;continue}
+  check(s[i++]==='(','圆括号或颜色位置有误');const c=[d++];cols.push(c);let last=Infinity;
+  while(s[i]==='['){let h=0;while(s[i]==='['){i++;h++}
+   check(h<=last&&s.startsWith(']'.repeat(h),i),'请按高度递减排列方括号塔，不支持分叉');last=h;i+=h;
+   for(let j=1;j<=h;j++)c[j]=(c[j]||0)+1;
+  }
+  height=Math.max(height,c.length);
+ }
+ check(!d,'圆括号没有闭合');check(height*cols.length<=100000,'矩阵过大');
+ return Array.from({length:height},(_,j)=>cols.map(c=>c[j]||0));
+}
+function inspect(a){
+ const m=a[0].length-1;check(a.length*(m+1)<=100000,'矩阵过大');
+ let p=a[0].map((_,i)=>i-1),h=-1,r=-1;
+ a.forEach((row,j)=>{
+  check(row.length===m+1,'矩阵各行长度不同');
+  p=row.map((v,i)=>{let q=p[i];if(!v)return -1;
+   check(q>=0&&v<=row[q]+1,`第 ${j+1} 行第 ${i+1} 列的深度不合法`);
+   while(row[q]!==v-1)q=p[q];return q;
+  });
+  if(row[m]){h=j;r=p[m]}
+ });return {m,h,r};
+}
+function encode(a){let d=0,s='';
+ for(let i=0;i<a[0].length;i++){
+  s+=')'.repeat(d-a[0][i])+'(';d=a[0][i]+1;
+  for(let j=a.length-1;j>0;j--){const count=a[j][i]-(j+1<a.length?a[j+1][i]:0);
+   if(count){check(s.length+2*j*count<=100000,'括号结果过长，请减小 n');s+=('['.repeat(j)+']'.repeat(j)).repeat(count)}
+  }
+ }return s+')'.repeat(d)||'∅';
+}
+function expand(a,n,inherit=false){
+ const {m,h,r}=inspect(a);check(m>=0,'空森林不能继续展开');check(!inherit||a.length<=2,'继承版只支持一、二行');
+ check((m+(h<0?0:n*(m-r)))*a.length<=100000,'输出矩阵过大，请减小 n');
+ const b=a.map((row,j)=>{const t=row.slice(0,m);
+  if(h>=0)for(let k=1;k<=n;k++)for(let i=r;i<m;i++){
+   let v=row[i]+(j<h?k*(row[m]-row[r]):0);
+   if(inherit&&h===1&&j===1&&i===r+1)v=Math.max(v,row[m]);t.push(v);
+  }return t;
+ });inspect(b);return b;
+}
+const $=id=>document.getElementById(id), samples={ '三阶 · 原例':'(([[]]([]))([[]]))','三阶 · 矩阵':'0121/0111/0101','PrSS':'0121','一阶极限':'(())','二阶极限':'(([]))','三阶极限':'(([[]]))','四阶极限':'(([[[]]]))',A:'01/01',B:'011/010',C:'011/001',D:'011/011',E:'012/011',F:'012/012'};
+const stack=[];
+function run(list){
+ $('out').replaceChildren();$('error').textContent='';let budget=500000;
+ try{
+ const n=$('n').valueAsNumber,inherit=$('mode').value==='inherit';
+ check(Number.isInteger(n)&&n>=0&&n<=(list?50:10000),'n 应为非负整数，单项最大 10000，列表最大 50');
+ const a=parse($('src').value),{m,h,r}=inspect(a);
+ function card(title,b,next){
+  const text=encode(b),matrix=b[0].length?b.map(row=>row.join(' ')).join('\n'):'∅';
+  budget-=text.length+matrix.length;check(budget>=0,'列表过长，请改用单项展开');
+  const box=document.createElement('article');$('out').append(box);
+  function add(tag,value){const el=document.createElement(tag);el.textContent=value;box.append(el);return el}
+  add('b',title);add('small',`${b[0].length} 列`);
+  add('pre',text).className='wrap';add('pre',matrix);
+  if(next&&b[0].length)add('button','继续展开此项').onclick=()=>{stack.push($('src').value);$('src').value=matrix;run(false);window.scrollTo(0,0)};
+ }
+ card('原式',a,false);if(m<0)return;
+ $('out').append(h<0?'末列为零，直接删除':`第 ${h+1} 行定父节点 · 复制第 ${r+1} 至 ${m} 列`);
+ for(let i=list?0:n;i<=n;i++)card(`M[${i}]`,expand(a,i,inherit),true);
+ }catch(e){$('error').textContent=e.message}
+}
+for(const key of Object.keys(samples))$('examples').add(new Option(key,key));
+$('examples').onchange=()=>{stack.length=0;$('mode').value='base';$('src').value=samples[$('examples').value];run(true)};
+$('go').onclick=()=>run(false);$('range').onclick=()=>run(true);
+$('back').onclick=()=>{if(stack.length){$('src').value=stack.pop();run(false)}};
+$('mode').onchange=()=>run(false);$('src').oninput=()=>{$('out').replaceChildren();$('error').textContent='';stack.length=0};$('examples').onchange();
+</script></html>
