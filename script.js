@@ -20,13 +20,14 @@ function parseColumns(line){
       if (!Number.isSafeInteger(v) || mark!==undefined && (!m || m>v)) throw Error();
       return {v,m};
     });
-    while (col.length && !col[col.length-1].v) col.pop();
     appendColumn(columns,col);
   }
   return columns;
 }
 function value(columns,i,h){ return columns[i]?.[h]?.v??0; }
 function appendColumn(columns,col){
+  // Parsed and copied columns both omit trailing zeros.
+  while (col.length && col[col.length-1].v===0) col.pop();
   // Each higher black parent lies on the preceding row's ancestor chain.
   let p=columns.length-1;
   col.forEach((cell,h)=>{
