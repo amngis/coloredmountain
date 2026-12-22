@@ -42,3 +42,14 @@ for (const input of ['(0)(1**)', '(0)(1*0)', '(0)(1*2)', '(0)(1)(2,1)(3,1*2)', '
 }
 assert.equal(page.countingSequence([]), '');
 assert.equal(page.countingSequence(parseColumns('(0)(1*1)(1)(2*2,1*1)')), '1,3,2,6');
+
+// A smaller bottom parent is insufficient if the intermediate step is missing.
+for (const input of ['(0)(2)', '(0)(1)(3)', '(0)(2)(1,1*1)(3*3,1)']) {
+  assert.throws(() => parseColumns(input), input);
+}
+// Skip the adjacent sibling: its upper 1 is not on this column's foot chain.
+const siblings = '(0)(1,1)(2,1)(2,2*2)(2*2)';
+assert.equal(parseColumns(siblings)[3][1].red, 1);
+check(siblings, [1], '(0)(1,1)(2,1)(2,2*2)(2)(3,1)(3,1*1)');
+// No matching foot: never substitute the black parent with the wrong value.
+assert.throws(() => parseColumns('(0)(1)(2,2*2)'));

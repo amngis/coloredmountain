@@ -34,12 +34,13 @@ function appendColumn(columns,col){
     if (!cell.v) throw Error();
     while (p>=0 && value(columns,p,h)>=cell.v) p=h?columns[p][h-1].black:p-1;
     if (p<0) throw Error();
+    if (h===0 && cell.v!==value(columns,p,h)+1) throw Error();
+    if (cell.m>cell.v) throw Error();
     cell.black=p;
     if (cell.m){
-      let r=columns.length-1;
+      // Both searches start on the same foot, before skipping larger values.
+      let r=h?col[h-1].black:columns.length-1;
       while (r>=0 && value(columns,r,h)!==cell.m-1) r=h?columns[r][h-1]?.black??-1:r-1;
-      // Lifted shorthand can lack a matching value in this row.
-      if (r<0 && h>0 && cell.m===cell.v) r=p;
       if (r<0) throw Error();
       cell.red=r;
     }
