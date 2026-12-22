@@ -191,17 +191,21 @@ function drawMountain(container,label,rows){
   const dx=52, dy=56;
   const width=dx*rows.length, height=dy*(1+rows.reduce((a,c)=>Math.max(a,c.length),0));
   const x=i=>dx*(i+0.5), y=h=>height-dy*(h+0.5);
-  const paths=[''];
+  const paths=[];
   rows.forEach((col,i)=>col.forEach(({black,feet},h)=>{
     const peak=`L${x(i)} ${y(h+1)}`;
-    paths[0]+=`M${x(black)} ${y(h)}${peak}L${x(i)} ${y(h)}`;
-    feet.forEach((p,c)=>paths[c]=(paths[c]||'')+`M${x(p)} ${y(h)}${peak}`);
+    // Colors arrive in ascending order. Only coincident legs share a key.
+    const legs=new Map([[black,0],[i,0]]);
+    feet.forEach((p,c)=>{
+      legs.set(p,c);
+      legs.set(i,c); // shared right leg
+    });
+    legs.forEach((c,p)=>paths[c]=(paths[c]||'')+`M${x(p)} ${y(h)}${peak}`);
   }));
   const palette=['#191919','#d32f36','#1769cf','#00875a','#863ac4','#d66b00'];
   const strokes=paths.map((d,c)=>{
     const stroke=palette[c]||`hsl(${c*137%360},70%,40%)`;
-    const dash=c<2?'none':`${12/c} ${12-12/c}`;
-    return `<path d="${d}" stroke="${stroke}" stroke-width="${c?Math.min(c+1,6):1.6}" stroke-dasharray="${dash}" fill="none"/>`;
+    return `<path d="${d}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" fill="none"/>`;
   });
   figure.insertAdjacentHTML('beforeend',`<svg width="${width}" height="${height}" role="img" aria-label="${label}">${strokes.join('')}</svg>`);
 }

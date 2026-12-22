@@ -59,3 +59,19 @@ const blue = expand(parseColumns('(0)(1*1**1***1)'), 6);
 const green = expand(parseColumns('(0)(1*1**1***1****1)'), 5);
 assert.equal(page.countingSequence(blue), '1,4,16,64,256,1024,4096');
 assert.equal(page.countingSequence(green), '1,5,25,125,625,3125');
+
+// Coincident legs use the highest color; distinct left feet remain visible.
+function render(input) {
+  let svg;
+  page.document = {createElement: () => ({
+    appendChild() {}, insertAdjacentHTML(_, html) { svg = html; }
+  })};
+  page.drawMountain({appendChild() {}}, 'test', parseColumns(input));
+  return svg;
+}
+const overlap = render('(0)(1*1**1***1)');
+assert.match(overlap, /stroke="#00875a"/);
+assert.doesNotMatch(overlap, /#191919|#d32f36|#1769cf|stroke-dasharray/);
+const separate = render('(0)(1)(2*2**1)');
+assert.match(separate, /stroke="#d32f36"/);
+assert.match(separate, /stroke="#1769cf"/);
