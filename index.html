@@ -26,7 +26,8 @@
   <h1>ColoredMountain · 山脉图</h1>
   <form name="form" onsubmit="expandall();return false" oninput="requestAnimationFrame(expandall)">
     <label for="input">原序列 <small>每行一组，每对括号代表一列，从下往上填写，省略末尾的 0，空列写作 (0)，数字后加 *n 表示红色左脚，指向同行值为 n−1 的父项，如 (2*2,1*1)</small></label>
-    <textarea id="input" rows="2">(0)(1*1)(1)(2*2,1*1)</textarea>
+    <small>多色（实验）：*n 红、**n 蓝、***n 绿、****n 紫，依次类推。按星号数递增填写，可跳色。试试 (0)(1*1**1***1)，展开 3 得到全蓝三角。</small>
+    <textarea id="input" rows="2">(0)(1*1**1***1)</textarea>
     <label for="inputn">展开 n</label>
     <input id="inputn" type="text" value="3">
     <button>展开</button><br>

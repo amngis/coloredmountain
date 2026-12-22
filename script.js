@@ -11,14 +11,19 @@ function dg(s){
   return document.getElementById(s);
 }
 function parseColumns(line){
-  if (!/^\s*(?:\(\s*\d+(?:\*\d*)?(?:\s*,\s*\d+(?:\*\d*)?)*\s*\)\s*)+$/.test(line)) throw Error();
+  const token=String.raw`\d+(?:\*|(?:\*+\d+)*)`;
+  if (!new RegExp(`^\\s*(?:\\(\\s*${token}(?:\\s*,\\s*${token})*\\s*\\)\\s*)+$`).test(line)) throw Error();
   const columns=[];
   for (const group of line.match(/\([^)]+\)/g)){
     const col=group.slice(1,-1).split(',').map(token=>{
-      const [number,mark]=token.trim().split('*');
-      const v=Number(number), m=mark===undefined?0:mark===''?v:Number(mark);
-      if (!Number.isSafeInteger(v) || mark!==undefined && (!m || m>v)) throw Error();
-      return {v,m};
+      const v=parseInt(token,10), marks=[];
+      if (!Number.isSafeInteger(v)) throw Error();
+      for (const [,stars,num] of token.matchAll(/(\*+)(\d*)/g)){
+        const color=stars.length, m=num?Number(num):v;
+        if (color<marks.length || !m || m>v) throw Error();
+        marks[color]=m;
+      }
+      return {v,marks};
     });
     appendColumn(columns,col);
   }
@@ -35,30 +40,35 @@ function appendColumn(columns,col){
     while (p>=0 && value(columns,p,h)>=cell.v) p=h?columns[p][h-1].black:p-1;
     if (p<0) throw Error();
     if (h===0 && cell.v!==value(columns,p,h)+1) throw Error();
-    if (cell.m>cell.v) throw Error();
     cell.black=p;
-    if (cell.m){
-      // Both searches start on the same foot, before skipping larger values.
+    cell.feet=cell.marks.map(m=>{
+      if (m>cell.v) throw Error();
       let r=h?col[h-1].black:columns.length-1;
-      while (r>=0 && value(columns,r,h)!==cell.m-1) r=h?columns[r][h-1]?.black??-1:r-1;
+      while (r>=0 && value(columns,r,h)!==m-1) r=h?columns[r][h-1]?.black??-1:r-1;
       if (r<0) throw Error();
-      cell.red=r;
-    }
+      return r;
+    });
+    // Legacy aliases for red-only consumers.
+    cell.m=cell.marks[1]??0;
+    cell.red=cell.feet[1];
+    cell.blue=cell.feet[2];
   });
   columns.push(col);
 }
 function formatColumns(columns){
-  return columns.map(col=>'('+(col.map(({v,m})=>m?v+'*'+m:v).join(',')||'0')+')').join('');
+  const format=cell=>cell.v+cell.marks.map((m,c)=>'*'.repeat(c)+m).join('');
+  return columns.map(col=>'('+(col.map(format).join(',')||'0')+')').join('');
 }
-// R is the highest black or red left foot on the bad root. At its height only
-// same-row parent chains qualify; higher edges can also descend a foot.
-function redPlan(columns,root,pivot){
+function onFoot(cell,test){
+  return test(cell.black) || cell.feet.some(p=>test(p));
+}
+// All colors participate in contour reachability, using the original feet.
+function colorPlan(columns,root,pivot,color){
   const last=columns.length-1;
-  let level=pivot; // The pivot's original red foot is on the root.
+  let level=pivot;
   for (let i=root+1;i<=last;i++){
     for (let r=columns[i].length-1;r>level;r--){
-      const {black,red}=columns[i][r];
-      if (black===root || red===root){
+      if (onFoot(columns[i][r],p=>p===root)){
         level=r;
         break;
       }
@@ -72,8 +82,8 @@ function redPlan(columns,root,pivot){
     const edges=plan[i]=[];
     for (let r=level;r<source.length;r++){
       const cell=source[r], below=source[r-1];
-      edges[r]=!!(plan[cell.black]?.[r] || plan[cell.red]?.[r] ||
-        r>level && (plan[below.black]?.[r-1] || plan[below.red]?.[r-1]));
+      edges[r]=onFoot(cell,p=>plan[p]?.[r]) ||
+        r>level && onFoot(below,p=>plan[p]?.[r-1]);
     }
   }
   return function copy(out,i,iteration){
@@ -85,12 +95,17 @@ function redPlan(columns,root,pivot){
       const parent=cell.black;
       const moved=p=>p>=root ? p+offset : p;
       const v=cell.v-value(columns,parent,r)+value(out,moved(parent),target);
-      const red=i===last && r===pivot ? columns[root][r]?.red : cell.red;
-      // Outside the copied block the foot is a fixed point, not a column.
-      // Only the copy at its original height can still reach it.
-      const keepRed=red!==undefined && (red>=root || target===r);
-      const m=keepRed ? value(out,moved(red),target)+1 : 0;
-      col[target]={v,m};
+      // The BMS cut is lexicographic: color first, then height.
+      const marks=[];
+      function transfer(p,c){
+        if (p>=root || target===r) marks[c]=value(out,moved(p),target)+1;
+      }
+      if (i===last){
+        const firstInherited=r>=pivot ? color : color+1;
+        cell.feet.forEach((p,c)=>{ if (c<firstInherited) transfer(p,c); });
+        columns[root][r]?.feet.forEach((p,c)=>{ if (c>=firstInherited) transfer(p,c); });
+      }else cell.feet.forEach(transfer);
+      col[target]={v,marks};
     }
     for (let r=0;r<source.length;r++){
       const target=plan[i][r]?r+lift:r;
@@ -106,12 +121,14 @@ function redPlan(columns,root,pivot){
 function expand(columns,n,limit=10000){
   const last=columns.length-1, cut=columns[last], out=columns.slice(0,last);
   if (!cut?.length || !n) return out;
-  let h=cut.length-1;
-  while (h>=0 && !cut[h].m) h--;
-  const red=h>=0;
-  if (!red) h=cut.length-1;
-  const root=red?cut[h].red:cut[h].black, base=columns[root];
-  const copy=red?redPlan(columns,root,h):null;
+  let color=0, h=cut.length-1;
+  cut.forEach((cell,r)=>{
+    const highest=cell.marks.length-1;
+    if (highest>=color){ color=highest; h=r; }
+  });
+  const root=color?cut[h].feet[color]:cut[h].black;
+  const copy=color?colorPlan(columns,root,h,color):null;
+  if (color && n>1000) throw Error(); // lift can generate quadratically many cells
   const delta=r=>cut[r].v-value(columns,root,r);
   for (let k=1;k<=n;k++){
     for (let i=root;i<last;i++){
@@ -121,15 +138,15 @@ function expand(columns,n,limit=10000){
       }
       const source=columns[i];
       let col;
-      if (!red){
+      if (!color){
         // BMS shifts only descendants below the pivot. Keep the bad
-        // root's red foot anchored instead of translating it.
+        // root's colored feet anchored instead of translating it.
         col=Array.from({length:Math.max(source.length,h)},(_,r)=>{
           const cell=source[r];
           let p=i;
           while (p>root) p=columns[p][r]?.black??-1;
           const shift=r<h && p===root?k*delta(r):0;
-          return {v:(cell?.v??0)+shift,m:cell?.m?cell.m+(cell.red>=root?shift:0):0};
+          return {v:(cell?.v??0)+shift,marks:cell?.marks.map((m,c)=>m+(cell.feet[c]>=root?shift:0))??[]};
         });
       }else{
         // The first join is the reduced cut. Later joins are copies of it.
@@ -174,15 +191,19 @@ function drawMountain(container,label,rows){
   const dx=52, dy=56;
   const width=dx*rows.length, height=dy*(1+rows.reduce((a,c)=>Math.max(a,c.length),0));
   const x=i=>dx*(i+0.5), y=h=>height-dy*(h+0.5);
-  let edges='', redEdges='';
-  rows.forEach((col,i)=>col.forEach(({black,red},h)=>{
+  const paths=[''];
+  rows.forEach((col,i)=>col.forEach(({black,feet},h)=>{
     const peak=`L${x(i)} ${y(h+1)}`;
-    edges+=`M${x(black)} ${y(h)}${peak}L${x(i)} ${y(h)}`;
-    if (red!==undefined) redEdges+=`M${x(red)} ${y(h)}${peak}`;
+    paths[0]+=`M${x(black)} ${y(h)}${peak}L${x(i)} ${y(h)}`;
+    feet.forEach((p,c)=>paths[c]=(paths[c]||'')+`M${x(p)} ${y(h)}${peak}`);
   }));
-  figure.insertAdjacentHTML('beforeend',`<svg width="${width}" height="${height}" role="img" aria-label="${label}">
-    <path d="${edges}" stroke="#191919" stroke-width="1.6" fill="none"/>
-    <path d="${redEdges}" stroke="#d32f36" stroke-width="2" fill="none"/></svg>`);
+  const palette=['#191919','#d32f36','#1769cf','#00875a','#863ac4','#d66b00'];
+  const strokes=paths.map((d,c)=>{
+    const stroke=palette[c]||`hsl(${c*137%360},70%,40%)`;
+    const dash=c<2?'none':`${12/c} ${12-12/c}`;
+    return `<path d="${d}" stroke="${stroke}" stroke-width="${c?Math.min(c+1,6):1.6}" stroke-dasharray="${dash}" fill="none"/>`;
+  });
+  figure.insertAdjacentHTML('beforeend',`<svg width="${width}" height="${height}" role="img" aria-label="${label}">${strokes.join('')}</svg>`);
 }
 function expandall(){
   if (input==dg("input").value&&inputn==dg("inputn").value) return;

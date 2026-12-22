@@ -35,3 +35,27 @@ for (const line of rules.split(/\r?\n/)) {
     assert.equal(page.countingSequence(columns), expected, input);
   }
 }
+
+const seed = parseColumns('(0)(1*1**1)');
+assert.equal(formatColumns(expand(seed, 0)), '(0)');
+assert.equal(formatColumns(expand(seed, 1)), '(0)(1*1)');
+assert.equal(formatColumns(expand(seed, 3)), '(0)(1*1)(2*2,1*1)(3*3,2*2,1*1)');
+assert.equal(formatColumns(expand(expand(seed, 2), 2)), '(0)(1*1)(2*2,1)(3*3,2,1)');
+assert.equal(formatColumns(seed), '(0)(1*1**1)');
+assert.equal(page.countingSequence(seed), '1,4');
+assert.throws(() => parseColumns('(0)(1**)'));
+assert.equal(formatColumns(expand(parseColumns('(0)(1*1**1)(1)'), 1)), '(0)(1*1**1)(0)(1*1**1)');
+assert.equal(page.countingSequence(expand(seed, 8)), '1,3,9,27,81,243,729,2187,6561');
+
+// The active color takes priority even when a lower color reaches higher.
+const mixed = parseColumns('(0)(1)(2*2**1,1*1)');
+assert.equal(formatColumns(expand(mixed, 1)), '(0)(1)(2*2,1*1)(3,2,1)');
+assert.equal(formatColumns(mixed), '(0)(1)(2*2**1,1*1)');
+assert.equal(formatColumns(expand(parseColumns('(0)(1**1)'), 2)), '(0)(1)(2,1)');
+for (const bad of ['1**1*1', '1**1**1', '1***0', '1*1**2', '1**1***']) {
+  assert.throws(() => parseColumns(`(0)(${bad})`));
+}
+const blue = expand(parseColumns('(0)(1*1**1***1)'), 6);
+const green = expand(parseColumns('(0)(1*1**1***1****1)'), 5);
+assert.equal(page.countingSequence(blue), '1,4,16,64,256,1024,4096');
+assert.equal(page.countingSequence(green), '1,5,25,125,625,3125');
