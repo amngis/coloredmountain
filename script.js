@@ -49,10 +49,20 @@ function appendColumn(columns,col){
 function formatColumns(columns){
   return columns.map(col=>'('+(col.map(({v,m})=>m?v+'*'+m:v).join(',')||'0')+')').join('');
 }
-// The implicit zero above the bad root is R. At its height only
+// R is the highest black or red left foot on the bad root. At its height only
 // same-row parent chains qualify; higher edges can also descend a foot.
 function redPlan(columns,root,pivot){
-  const last=columns.length-1, level=columns[root].length;
+  const last=columns.length-1;
+  let level=pivot; // The pivot's original red foot is on the root.
+  for (let i=root+1;i<=last;i++){
+    for (let r=columns[i].length-1;r>level;r--){
+      const {black,red}=columns[i][r];
+      if (black===root || red===root){
+        level=r;
+        break;
+      }
+    }
+  }
   const plan=[];
   plan[root]=[];
   plan[root][level]=true;
@@ -69,8 +79,6 @@ function redPlan(columns,root,pivot){
     const source=columns[i], offset=iteration*(last-root);
     const lift=iteration*Math.max(0,columns[last].length-level);
     const col=[];
-    // Without a rise, intervening columns translate unchanged.
-    if (!lift && i!==last) return source.map(({v,m})=>({v,m}));
     function place(r,target){
       const cell=source[r];
       const parent=cell.black;

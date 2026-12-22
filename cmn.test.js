@@ -9,8 +9,8 @@ const {parseColumns, formatColumns, expand} = page;
 // Red and black parents disagree in both directions. Check the copy boundary
 // as well as the mark on the reduced pivot.
 for (const [input, expected] of [
-  ['(0)(1*1)(2)(3*2)', '(0)(1*1)(2)(3*1)(2)'],
-  ['(0)(1)(2*2)(3*2)', '(0)(1)(2*2)(3)(2*2)'],
+  ['(0)(1*1)(2)(3*2)', '(0)(1*1)(2)(3*1)(4,1)'],
+  ['(0)(1)(2*2)(3*2)', '(0)(1)(2*2)(3)(4*4,1*1)'],
   ['(0)(1*1)(2*2,1*1)', '(0)(1*1)(2*2,1)'],
 ]) {
   const columns = parseColumns(input);
