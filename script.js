@@ -48,6 +48,48 @@ function appendColumn(columns,col){
 function formatColumns(columns){
   return columns.map(col=>'('+(col.map(({v,m})=>m?v+'*'+m:v).join(',')||'0')+')').join('');
 }
+// The implicit zero above the bad root is R. At its height only
+// same-row parent chains qualify; higher edges can also descend a foot.
+function redPlan(columns,root,pivot){
+  const last=columns.length-1, level=columns[root].length;
+  const plan=[];
+  plan[root]=[];
+  plan[root][level]=true;
+  for (let i=root+1;i<=last;i++){
+    const source=columns[i];
+    const edges=plan[i]=[];
+    for (let r=level;r<source.length;r++){
+      const cell=source[r], below=source[r-1];
+      edges[r]=!!(plan[cell.black]?.[r] || plan[cell.red]?.[r] ||
+        r>level && (plan[below.black]?.[r-1] || plan[below.red]?.[r-1]));
+    }
+  }
+  return function copy(out,i,iteration){
+    const source=columns[i], offset=iteration*(last-root);
+    const lift=iteration*Math.max(0,columns[last].length-level);
+    const col=[];
+    // Without a rise, intervening columns translate unchanged.
+    if (!lift && i!==last) return source.map(({v,m})=>({v,m}));
+    function place(r,target){
+      const cell=source[r];
+      const parent=cell.black;
+      const moved=p=>p>=root ? p+offset : p;
+      const v=cell.v-value(columns,parent,r)+value(out,moved(parent),target);
+      const red=i===last && r===pivot ? columns[root][r]?.red : cell.red;
+      const m=red===undefined ? 0 : value(out,moved(red),target)+1;
+      col[target]={v,m};
+    }
+    for (let r=0;r<source.length;r++){
+      const target=plan[i][r]?r+lift:r;
+      place(r,target);
+    }
+    // Only holes below a lifted edge inherit the reference edge's feet.
+    for (let r=level;r<col.length;r++){
+      if (!col[r] && plan[i][level]) place(level,r);
+    }
+    return col;
+  };
+}
 function expand(columns,n,limit=10000){
   const last=columns.length-1, cut=columns[last], out=columns.slice(0,last);
   if (!cut?.length || !n) return out;
@@ -56,7 +98,7 @@ function expand(columns,n,limit=10000){
   const red=h>=0;
   if (!red) h=cut.length-1;
   const root=red?cut[h].red:cut[h].black, base=columns[root];
-  const rise=cut.length-base.length;
+  const copy=red?redPlan(columns,root,h):null;
   const delta=r=>cut[r].v-value(columns,root,r);
   for (let k=1;k<=n;k++){
     for (let i=root;i<last;i++){
@@ -76,28 +118,9 @@ function expand(columns,n,limit=10000){
           const shift=r<h && p===root?k*delta(r):0;
           return {v:(cell?.v??0)+shift,m:cell?.m?cell.m+(cell.red>=root?shift:0):0};
         });
-      }else if (i===root){
-        // At each join use the reduced cut, then extend its upper slope.
-        col=cut.map(({v,m},r)=>{
-          if (r===h) m=columns[root][h]?.m??0;
-          const shift=(k-1)*delta(r);
-          return {v:v+shift,m:m && r<h?m+shift:m};
-        });
-        // A multi-row gap continues the descending slope across copies.
-        if (rise>1 && k>1){
-          col=out[out.length-1].map(({v},r)=>({v:v+1,m:col[r]?.m??0}));
-          col.push({v:1,m:0});
-        }else if (rise===1){
-          for (let t=k-1;t>0;t--) col.push({v:t*cut[cut.length-1].v,m:0});
-        }
       }else{
-        // Lift the intervening mountains and fill the gap underneath.
-        const lift=Math.max(0,rise)+(k-1)*(rise>1?2:Math.max(0,rise));
-        col=Array.from({length:lift},(_,r)=>{
-          const v=value(out,out.length-1,0)+1-r*(rise===1?cut[cut.length-1].v:1);
-          return {v,m:source[0]?.m && (!base.length || !r)?v:0};
-        });
-        for (const {v,m} of source) col.push({v,m:base.length && lift?0:m});
+        // The first join is the reduced cut. Later joins are copies of it.
+        col=i===root ? copy(out,last,k-1) : copy(out,i,k);
       }
       appendColumn(out,col);
     }
