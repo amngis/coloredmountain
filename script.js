@@ -85,7 +85,10 @@ function redPlan(columns,root,pivot){
       const moved=p=>p>=root ? p+offset : p;
       const v=cell.v-value(columns,parent,r)+value(out,moved(parent),target);
       const red=i===last && r===pivot ? columns[root][r]?.red : cell.red;
-      const m=red===undefined ? 0 : value(out,moved(red),target)+1;
+      // Outside the copied block the foot is a fixed point, not a column.
+      // Only the copy at its original height can still reach it.
+      const keepRed=red!==undefined && (red>=root || target===r);
+      const m=keepRed ? value(out,moved(red),target)+1 : 0;
       col[target]={v,m};
     }
     for (let r=0;r<source.length;r++){

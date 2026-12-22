@@ -30,9 +30,14 @@ check('(0)(1*1)', [3,1], '(0)(1)(2,1)(3,2)');
 check('(0)(1*1)(2*2,1*1)', [1,2], '(0)(1*1)(2*1,1)(3*1,2,1)');
 check('(0)(1*1)(2*1,1)', [2], '(0)(1*1)(2,1)(3*3,2*2,1*1)(4,3,2,1)(5*5,4*4,3*3,2*2,1*1)');
 
+// External feet stay on their original row, even when 1*1 would parse.
+check('(0)(1)(2*2)(3*3)', [3], '(0)(1)(2*2)(3*2)(4*2,1)(5*2,2,1)');
+// A foot on the root moves with the block, including into the gap.
+check('(0)(1)(2*2)(3*2)', [2], '(0)(1)(2*2)(3)(4*4,1*1)(5,2)(6*6,3*3,1*1)');
+
 // Shorthand normalizes to explicit marks. Repeated stars are no longer grades.
 assert.equal(formatColumns(parseColumns('(0)(1*)(2*,1*)')), '(0)(1*1)(2*2,1*1)');
-for (const input of ['(0)(1**)', '(0)(1*0)', '(0)(1*2)', '(0)(2*2)', '(0*1)']) {
+for (const input of ['(0)(1**)', '(0)(1*0)', '(0)(1*2)', '(0)(1)(2,1)(3,1*2)', '(0)(2*2)', '(0*1)']) {
   assert.throws(() => parseColumns(input), input);
 }
 assert.equal(page.countingSequence([]), '');
